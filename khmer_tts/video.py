@@ -53,6 +53,8 @@ LOUDNORM = "loudnorm=I=-14:TP=-1.5:LRA=11"  # TikTok/Reels-level loudness
 # Storyboard "theme": "pro" — a neutral studio look (brand lockup, editorial headers, minimal windows,
 # boxless captions, calm easing). The default theme keeps the original look.
 PRO = False
+CHECKS = True  # storyboard "checks": false drops the check mark beside strong chips
+CAPTION_BOX = (8, 10, 20, 200)
 PRO_CAPTION_CY = 1440  # pro captions sit lower, on a bottom scrim
 PRO_MEDIA_Y = 590      # step windows start below the taller editorial header
 
@@ -271,8 +273,9 @@ def build_card(brand: dict, items: list, y: int, at, sfx: list, height: int = CA
     d.rounded_rectangle((0, 0, 14, height - 1), radius=7, fill=color)
     name = text_image(brand["name"], 58, "Bold", color, line_gap=1.2)
     card.alpha_composite(name, (48, 18))
-    tag = pill(brand["tag"], 30, TEXT, color + (60,), outline=color)
-    card.alpha_composite(tag, (card.width - tag.width - 34, 34))
+    if brand.get("tag"):  # an empty tag draws nothing
+        tag = pill(brand["tag"], 30, TEXT, color + (60,), outline=color)
+        card.alpha_composite(tag, (card.width - tag.width - 34, 34))
 
     t_card = t_show if t_show is not None else at(items[0][1]) if items else 0  # compare cards: shown from the scene start
     elements = [Element(card, MARGIN, y, t_card)]
@@ -283,8 +286,8 @@ def build_card(brand: dict, items: list, y: int, at, sfx: list, height: int = CA
     for size in (48, 44, 40, 36, 33, 30, 27, 24) if height > CARD_H else (42, 39, 36, 33, 30, 27, 24):
         chips = [_chip(text, size, color, "strong" in style) for text, line, *style in items]
         placed, cx, cy, row_h = [], x0, top, 0
-        for chip in chips:
-            if cx + chip.width > max_x and cx > x0:
+        for chip, (_, _, *style) in zip(chips, items):
+            if (cx + chip.width > max_x or "break" in style) and cx > x0:
                 cx, cy, row_h = x0, cy + row_h + (22 if height > CARD_H else 16), 0
             placed.append((cx, cy))
             cx += chip.width + 16
@@ -319,6 +322,8 @@ def _chip(text: str, size: int, color, strong: bool) -> Image.Image:
     if not strong:
         return pill(text, size, TEXT, (255, 255, 255, 18), outline=color + (150,))
     chip = pill(text, size + 2, (255, 255, 255), color + (255,), weight="Bold")
+    if not CHECKS:
+        return chip
     icon = check_icon(chip.height, color + (255,))
     ImageDraw.Draw(icon).ellipse((0, 0, icon.width - 1, icon.height - 1), outline=(255, 255, 255), width=4)
     combo = Image.new("RGBA", (chip.width + icon.width + 12, chip.height), (0, 0, 0, 0))
@@ -339,6 +344,13 @@ def build_header(scene: dict, t0: float, verdict: bool) -> list[Element]:
             Element(title, MARGIN - 4, y_t, t0 + 0.06, dy=24),
             Element(sub, MARGIN, y_t + title.height - 12, t0 + 0.14, dy=16),
         ]
+    if not num:  # unnumbered: title alone at the margin
+        title = text_image(scene["title"], 54, "Bold", TEXT, max_w=CONTENT_W, align="left", line_gap=1.4)
+        els = [Element(title, MARGIN, HEADER_Y - 4, t0 + 0.08)]
+        if scene.get("subtitle"):
+            sub = text_image(scene["subtitle"], 32, "Medium", MUTED, max_w=CONTENT_W, align="left", line_gap=1.3)
+            els.append(Element(sub, MARGIN, HEADER_Y + title.height - 14, t0 + 0.16))
+        return els
     if num == "✓":
         badge = check_icon(110, HIGHLIGHT + (255,))
     else:
@@ -757,12 +769,19 @@ def build_step(scene: dict, brands: dict, at, sfx: list, root: Path) -> list[Ele
 
 def set_theme(sb: dict) -> None:
     """Storyboard "theme": "pro" switches every builder to the studio look (see PRO)."""
-    global PRO, WIN_BG, WIN_BAR, WIN_R, SHADOW, MUTED, ANIM, SCENE_FADE
+    global PRO, CHECKS, CARD_BG, CAPTION_BOX, WIN_BG, WIN_BAR, WIN_R, SHADOW, MUTED, ANIM, SCENE_FADE
     PRO = sb.get("theme") == "pro"
+    CHECKS = sb.get("checks", True)
     if sb.get("pace") == "slow":  # gentler entrances and cross-fades for reflective videos
         ANIM, SCENE_FADE = 0.75, 0.6
     if PRO:
         WIN_BG, WIN_BAR, WIN_R, SHADOW, MUTED = (13, 14, 17), (24, 25, 29), 26, 44, (150, 154, 166)
+    if surf := sb.get("surface"):  # per-video surfaces, e.g. warm cards on a warm background
+        CARD_BG = hex_rgb(surf["card"]) + (235,) if "card" in surf else CARD_BG
+        CAPTION_BOX = hex_rgb(surf["caption"]) + (215,) if "caption" in surf else CAPTION_BOX
+        WIN_BG = hex_rgb(surf["window"]) if "window" in surf else WIN_BG
+        WIN_BAR = hex_rgb(surf["bar"]) if "bar" in surf else WIN_BAR
+        MUTED = hex_rgb(surf["muted"]) if "muted" in surf else MUTED
 
 
 def set_accent(sb: dict) -> None:
@@ -798,7 +817,7 @@ def build_timeline(sb: dict, root: Path):
                 els += build_media(media, my, (1290 if PRO else 1210) - my, at, sfx, root)[0]
         elif kind == "step":
             els = build_step(s, sb["brands"], at, sfx, root)
-            counter = f"{s['number']} / {compare_total:02d}"
+            counter = f"{s['number']} / {compare_total:02d}" if s["number"] else ""
         elif kind == "quote":
             els = build_quote(s, sb["brands"], at, sfx, root)
         elif kind in ("compare", "points"):
@@ -813,7 +832,7 @@ def build_timeline(sb: dict, root: Path):
                 brand = {"color": sb["brands"]["a"]["color"], **s["card"]}
                 els += build_card(brand, s["card"]["items"], CARD_A_Y, at, sfx, height=CARD_B_Y + CARD_H - CARD_A_Y)
             sfx.append((t0, "whoosh"))
-            counter = "" if verdict else f"{s['number']} / {compare_total:02d}"
+            counter = "" if verdict or not s["number"] else f"{s['number']} / {compare_total:02d}"
         else:
             raise SystemExit(f"unknown scene type {kind!r} (title, headline, compare, points, step, quote)")
         scenes.append(Scene(t0, t1, els, counter, captions=s.get("captions", kind != "quote")))
@@ -1053,7 +1072,7 @@ def render_frame(n: int) -> bytes:
 
 def _caption_box(w: int, h: int) -> Image.Image:
     box = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    ImageDraw.Draw(box).rounded_rectangle((0, 0, w - 1, h - 1), radius=28, fill=(8, 10, 20, 200))
+    ImageDraw.Draw(box).rounded_rectangle((0, 0, w - 1, h - 1), radius=28, fill=CAPTION_BOX)
     return box
 
 
