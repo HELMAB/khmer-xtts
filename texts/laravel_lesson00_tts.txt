@@ -1,0 +1,74 @@
+សួស្តីបងប្អូនទាំងអស់គ្នា។
+ថ្ងៃនេះ យើងនឹងរៀនពីការរៀបចំកុំព្យូទ័រ Mac
+សម្រាប់សរសេរ Laravel។
+នេះជាមេរៀនទីសូន្យ នៃវគ្គរៀន Laravel ពីសូន្យ។
+យើងនឹងដំឡើង Laravel Herd
+បង្កើតគម្រោង Laravel ដំបូង
+ហើយបើកវាក្នុង Browser និង VS Code។
+តើ Herd ជាអ្វី?
+Herd គឺជាកម្មវិធីឥតគិតថ្លៃ សម្រាប់ Mac និង Windows។
+ពេលដំឡើង Herd យើងទទួលបាន PHP
+Composer និង Laravel Installer ក្នុងពេលតែមួយ។
+Herd បង្កើត Folder មួយឈ្មោះ Herd នៅក្នុង Home។
+គម្រោងណាដែលនៅក្នុង Folder នេះ
+អាចបើកក្នុង Browser បានភ្លាម
+ដោយប្រើឈ្មោះគម្រោង បូកនឹង dot test។
+ជំហានទីមួយ។
+ទាញយក Herd។
+បើក Browser ហើយចូលទៅកាន់ herd dot laravel dot com។
+ចុចប៊ូតុង Download for macOS។
+បើក File ដែលទាញយក
+ហើយអូស Herd ចូលទៅក្នុង Applications។
+បើក Herd ម្តង ហើយធ្វើតាមការណែនាំ
+រហូតដល់ចប់។
+ជំហានទីពីរ។
+ពិនិត្យថា Herd ដំឡើងរួច។
+បើក Terminal ដោយចុច Command និង Space
+ហើយវាយពាក្យ Terminal។
+វាយ php dash v
+composer dash dash version
+និង laravel dash dash version។
+បើឃើញលេខ version ទាំងបី គឺជោគជ័យ!
+បើឃើញ command not found
+សូមបិទ Terminal ហើយបើកវាឡើងវិញ។
+ជំហានទីបី។
+បង្កើតគម្រោង Laravel។
+ចូលទៅក្នុង Folder Herd ដោយប្រើ cd។
+រួចវាយ laravel new blog។
+blog គឺជាឈ្មោះគម្រោងរបស់យើង។
+Laravel នឹងសួរសំណួរមួយចំនួន។
+Starter kit យើងជ្រើស No។
+Frontend យើងជ្រើស Blade។
+Testing យើងជ្រើស Pest។
+Laravel Boost យើងជ្រើស No សិន។
+Database យើងជ្រើស SQLite ដែលងាយស្រួលបំផុត។
+ហើយ npm install យើងជ្រើស Yes។
+រង់ចាំមួយភ្លែត។
+ពេលឃើញ Application ready
+មានន័យថា គម្រោងរបស់យើង រួចរាល់ហើយ។
+ជំហានទីបួន។
+បើកគម្រោងក្នុង Browser។
+វាយ blog dot test ក្នុង Browser។
+អបអរសាទរ! នេះជាគេហទំព័រ Laravel ដំបូងរបស់អ្នក។
+យើងមិនចាំបាច់ដំណើរការ Server អ្វីទាំងអស់
+ព្រោះ Herd ធ្វើវាឲ្យយើងដោយស្វ័យប្រវត្តិ។
+ជំហានទីប្រាំ។
+បើកគម្រោងក្នុង VS Code។
+ទាញយក VS Code ដោយឥតគិតថ្លៃ
+ពី code dot visualstudio dot com។
+រួចវាយ code dot ក្នុង Folder គម្រោង។
+សញ្ញាចុច មានន័យថា Folder ដែលយើងនៅឥឡូវនេះ។
+សូមដំឡើង Extension បីនេះផងដែរ។
+Laravel និង PHP Intelephense
+ព្រមទាំង Tailwind CSS IntelliSense។
+វាជួយបំពេញកូដ និងរកកំហុសឲ្យយើង។
+សង្ខេបមេរៀនថ្ងៃនេះ។
+Herd ដំឡើង PHP Composer និង Laravel ក្នុងពេលតែមួយ។
+laravel new បង្កើតគម្រោងថ្មី នៅក្នុង Folder Herd។
+ហើយគម្រោងរបស់យើង បើកបានតាម blog dot test។
+លំហាត់។
+បង្កើតគម្រោងថ្មីមួយទៀត ឈ្មោះ my first app
+ហើយបើកវាក្នុង Browser។
+មេរៀនបន្ទាប់ យើងនឹងរៀន PHP មូលដ្ឋាន។
+សង្ឃឹមថាមេរៀននេះមានប្រយោជន៍។
+កុំភ្លេចចុចតាមដាន សម្រាប់មេរៀនបន្ទាប់។

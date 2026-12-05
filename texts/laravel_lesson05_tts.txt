@@ -1,0 +1,60 @@
+សួស្តីបងប្អូនទាំងអស់គ្នា។
+ថ្ងៃនេះ យើងនឹងរៀនពី Controller។
+នេះជាមេរៀនទីប្រាំ នៃវគ្គរៀន Laravel ពីសូន្យ។
+យើងនឹងរៀបចំកូដ ឲ្យមានសណ្តាប់ធ្នាប់
+ដោយមិនប្តូររូបរាង នៃគេហទំព័រទេ។
+តើ Controller ជាអ្វី?
+ស្រមៃមើលភោជនីយដ្ឋានមួយ។
+Route ប្រៀបដូចអ្នកទទួលភ្ញៀវ
+ដែលប្រាប់ថា URL មួយ ត្រូវទៅណា។
+Controller ប្រៀបដូចចុងភៅ
+ដែលរៀបចំទិន្នន័យ។
+ហើយ View ប្រៀបដូចចាន ដែលបង្ហាញលទ្ធផល។
+មើល File web dot php របស់យើង។
+Route ទំព័រដើម មានទិន្នន័យអត្ថបទនៅខាងក្នុង។
+បើយើងមានទំព័រដប់ ឬម្ភៃ
+File នេះនឹងវែង ហើយពិបាកថែទាំណាស់។
+ជំហានទីមួយ។
+បង្កើត Controller។
+វាយ php artisan make controller PostController។
+Laravel បង្កើត File ក្នុង Folder app Http Controllers។
+ជំហានទីពីរ។
+សរសេរ Method index។
+Method គឺជា Function ដែលនៅក្នុង Class។
+យើងផ្លាស់ទិន្នន័យអត្ថបទ ពី Route មកទីនេះ
+ហើយ return view home ដូចមុន។
+ពាក្យ View បន្ទាប់ពីសញ្ញា colon
+ប្រាប់ថា Method នេះ return View។
+ជំហានទីបី។
+ភ្ជាប់ Route ទៅ Controller។
+ឥឡូវ Route ទំព័រដើម នៅសល់តែមួយបន្ទាត់។
+Array ដែលមាន PostController និង index
+ប្រាប់ Laravel ឲ្យហៅ Method index។
+ហើយ name ដាក់ឈ្មោះឲ្យ Route ថា home។
+Route about ក៏មានឈ្មោះ about ដែរ។
+ពិនិត្យដោយ php artisan route list។
+ឥឡូវ យើងឃើញឈ្មោះ home
+និង PostController index។
+ជំហានទីបួន។
+ប្រើឈ្មោះ Route ក្នុង Layout។
+ជំនួសឲ្យការសរសេរ URL ផ្ទាល់
+យើងប្រើ Function route
+ជាមួយឈ្មោះ home និង about។
+ថ្ងៃក្រោយ បើយើងប្តូរ URL
+Menu នឹងប្តូរតាមដោយស្វ័យប្រវត្តិ។
+បើក Browser មើល។
+ទំព័រដូចមុនទាំងស្រុង!
+តែកូដរបស់យើង មានសណ្តាប់ធ្នាប់ជាងមុន។
+សង្ខេបមេរៀនថ្ងៃនេះ។
+Controller គឺជា Class ក្នុង app Http Controllers។
+make controller បង្កើត Controller ថ្មី។
+Route ហៅ Method ក្នុង Controller។
+ហើយ name និង route ជួយយើង ប្រើឈ្មោះជំនួស URL។
+លំហាត់។
+បង្កើត PageController
+ដែលមាន Method about។
+រួចប្តូរ Route about ឲ្យហៅ PageController។
+មេរៀនបន្ទាប់ យើងនឹងរៀនពី Database
+Migration និង Model។
+សង្ឃឹមថាមេរៀននេះមានប្រយោជន៍។
+កុំភ្លេចចុចតាមដាន សម្រាប់មេរៀនបន្ទាប់។

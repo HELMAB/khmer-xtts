@@ -16,13 +16,16 @@ Storyboard ("style": "youtube"; example videos/dog_barking_youtube.json):
                camera shot fills the whole frame, no dark side; the user's mark-up of the 3646 cut)
     aspect     "landscape" (default, 1920x1080) or "vertical" (1080x1920 TikTok cut; needs "panel": "full"): brand
                mark, visualizer and captions sit inside TikTok's safe area (above its caption block, left of its
-               button rail); shots are framed in the image's pixels as usual, the view just turns 9:16
+               button rail); shots are framed in the image's pixels as usual, the view just turns 9:16;
+               or "feed" (1080x1350 Facebook/Instagram 4:5 feed cut; needs "panel": "full"; brand mark, visualizer
+               and caption stack up in the bottom quarter, clear of the feed's overlaid buttons)
     brand      "minimal" only: "top" (default: brand mark + visualizer top-left) or "bottom" (both centred just
                above the caption, the user's mark-up of the 3646 cut)
     scenes     {"type": "headline" | "quote", "line", ... as in the explainer, plus
                 "shot": {"image": key, "from": [x, y, zoom], "to": [x, y, zoom]}   (cover crop, image pixels)
                     or  {"image": key, "card": true}                               (whole image as a card)}
     tail       seconds after the narration (default 4)
+    visualizer false hides the audio visualizer (default true; the Laravel course asked for none from lesson 6)
 """
 from __future__ import annotations
 
@@ -69,6 +72,7 @@ CAP_W = 1500                      # caption wrap width
 # the brand mark, visualizer and a narrower caption stack up between y ~1230 and ~1560, centred
 LANDSCAPE = dict(W=1920, H=1080, CAPTION_CY=975, BOTTOM_LOCKUP_Y=760, BOTTOM_VIS_Y=840, CAP_W=1500)
 VERTICAL = dict(W=1080, H=1920, CAPTION_CY=1475, BOTTOM_LOCKUP_Y=1230, BOTTOM_VIS_Y=1310, CAP_W=760)
+FEED = dict(W=1080, H=1350, CAPTION_CY=1215, BOTTOM_LOCKUP_Y=1000, BOTTOM_VIS_Y=1080, CAP_W=900)
 BOX_BARS = 46
 MUTED = (175, 178, 188)
 LOUDNORM = "loudnorm=I=-14:TP=-1.5:LRA=11"
@@ -445,14 +449,17 @@ def render_frame(n: int) -> bytes:
                 a = min(ease((t - pg["t0"]) / PAGE_FADE) if pi else 1.0, ease((pg["t1"] - t) / PAGE_FADE))
                 frame.alpha_composite(with_alpha(img, a), (COL_X - 24, PAGE_Y - 20))
                 break
-        draw_box_visualizer(frame, st["levels"][min(n, len(st["levels"]) - 1)], st["accent"])
+        if st["visualizer"]:
+            draw_box_visualizer(frame, st["levels"][min(n, len(st["levels"]) - 1)], st["accent"])
     elif st["burn"]:  # one-line caption centred at the bottom ("points" and "minimal")
         for start, end, img in st["captions"]:
             if start <= t < end:
                 a = ease((t - start) / 0.25)
                 frame.alpha_composite(with_alpha(img, a), (W // 2 - img.width // 2, CAPTION_CY - img.height // 2))
                 break
-    if st["layout"] == "minimal":
+    if not st["visualizer"]:
+        pass
+    elif st["layout"] == "minimal":
         x, y, w, h = TOP_VIS
         if bottom:
             x, y = lk_x, BOTTOM_VIS_Y
@@ -472,10 +479,12 @@ def srt_time(s: float) -> str:
 
 
 def prepare(sb: dict, root: Path, seconds: float | None = None) -> tuple[Path, int]:
-    vertical = sb.get("aspect") == "vertical"
-    if vertical and sb.get("panel") != "full":
-        raise SystemExit('"aspect": "vertical" needs "panel": "full"')
-    globals().update(VERTICAL if vertical else LANDSCAPE)  # workers are forked after this, so they see it
+    aspect = sb.get("aspect", "landscape")
+    vertical = aspect == "vertical"
+    if aspect in ("vertical", "feed") and sb.get("panel") != "full":
+        raise SystemExit(f'"aspect": "{aspect}" needs "panel": "full"')
+    # workers are forked after this, so they see it
+    globals().update({"vertical": VERTICAL, "feed": FEED}.get(aspect, LANDSCAPE))
     spans, narration_end = line_timings(sb, root)
     at = lambda line: spans[line - 1][0]  # noqa: E731
     accent = hex_rgb(sb.get("accent", "#D4A72C"))
@@ -497,7 +506,7 @@ def prepare(sb: dict, root: Path, seconds: float | None = None) -> tuple[Path, i
                        "shot": Shot(s["shot"], images[key], starts[k], starts[k + 1],
                                     0 if sb.get("panel") == "full" else PANEL_X)})
     if sb.get("panel") == "full":  # no dark side: a taller, deeper fade carries the brand mark and the caption
-        top, span = (1000, 520) if vertical else (560, 420)
+        top, span = (1000, 520) if vertical else (700, 420) if aspect == "feed" else (560, 420)
         ramp = np.clip((np.arange(H, dtype=np.float32) - top) / span, 0, 1) ** 1.2 * 235
     else:
         ramp = np.clip((np.arange(H, dtype=np.float32) - (900 if layout == "paragraph" else 820)) / 260, 0, 1) ** 1.4 \
@@ -514,7 +523,7 @@ def prepare(sb: dict, root: Path, seconds: float | None = None) -> tuple[Path, i
                     for i, (c, (s, _)) in enumerate(zip(sb["captions"], spans))]
     _ST.update(scenes=scenes, backs={k: smoky(v) for k, v in images.items()}, mask=panel_mask(), scrim=scrim,
                lockup=lockup(sb["lockup"], accent), captions=captions, burn=sb.get("burn_captions", True), layout=layout,
-               brand=sb.get("brand", "top"), pages=pages,
+               brand=sb.get("brand", "top"), pages=pages, visualizer=sb.get("visualizer", True),
                accent=accent, total=total)
     return total, spans, narration_end
 

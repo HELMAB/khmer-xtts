@@ -48,3 +48,287 @@ internet	អ៊ីនធឺណិត
 MB	មេហ្គាបៃ
 Android	អេនដ្រយ
 APK	អេ ភី ខេ
+A	អេ
+X	អិច
+Y	វ៉ាយ
+Z	ហ្សិត
+Jean-Paul Sartre	ហ្សង់ប៉ុល សាត
+Viktor Frankl	វិចទ័រ ហ្វ្រែងខល
+Man's Search for Meaning	ម៉ែនស៍ ស៊ើច ហ្វ មីនីង
+Marcus Aurelius	ម៉ាកឃឹស អូរេលាស
+Mihaly Csikszentmihalyi	មីហាយ ឈិចសិនមីហាយ
+Flow	ហ្វ្លូ
+Dopamine	ដូប៉ាមីន
+Serotonin	សេរ៉ូតូនីន
+Endorphins	អេនដ័រហ្វីន
+Keyboard	ឃីបត
+PHP	ភី អេច ភី
+Laravel	ឡារ៉ាវែល
+hello	ហេឡូ
+tag	ថែក
+echo	អេកូ
+semicolon	សេមីខូឡុន
+Terminal	ធើមីណល
+Parse error	ផាស អេរ័រ
+Variable	វែរីអាប៊ល
+slash	ស្ល៉ាស
+Comment	ខមមិន
+city	ស៊ីធី
+String	ស្ទ្រីង
+Integer	អ៊ីនធីជឺ
+Float	ហ្វ្លូត
+Boolean	ប៊ូលីន
+true	ទ្រូ
+false	ហ្វលស
+Function	ហ្វាំងសិន
+var_dump	វ៉ា ដាំភ
+name	ណេម
+Array	អារ៉េ
+if	អ៊ីហ្វ
+foreach	ហ្វរ អ៊ីច
+Key	ឃី
+title	ថាយធើល
+author	អូធ័រ
+views	វីវស
+index	អ៊ីនដិច
+fruits	ហ្វ្រូតស
+Loop	លូប
+elseif	អែលស អ៊ីហ្វ
+else	អែលស
+int	អ៊ីន
+return	រីធើន
+count	ខោន
+Class	ក្លាស
+Object	អុបជិក
+new	ញូវ
+summary	សាំម៉ារី
+Blog	ប្លុក
+riel	រៀល
+Post	ប៉ុស្ត
+Framework	ហ្វ្រេមវើក
+Folder	ហ្វូលដឺ
+database	ដាតាបេស
+public	ផាប់ប្លិក
+resources	រីសូសស
+routes	រូតស
+Route	រូត
+web	វេប
+env	អ៊ីអិនវី
+artisan	អាធីហ្សាន
+get	ហ្គេត
+URL	យូ អា អែល
+about	អឺបោត
+HTML	អេច ធី អិម អែល
+version	វើសិន
+view	វ្យូ
+welcome	វែលខាំ
+list	លីស
+Not Found	ណត់ ហ្វោន
+contact	ខនថែក
+Blade	ប្លេដ
+Layout	ឡេអោត
+CSS	ស៊ី អេស អេស
+JavaScript	ចាវ៉ាស្គ្រីប
+Restart	រីស្តាត
+Herd	ហឺដ
+Composer	ខមផូហ្សឺ
+Installer	អ៊ីនស្តលឡើ
+Mac	ម៉ាក
+Windows	វីនដូ
+Home	ហូម
+test	តេស្ត
+for	ហ្វរ
+macOS	ម៉ាក អូ អេស
+Applications	អេបភ្លីខេសិន
+command not found	ខមម៉ាន់ ណត់ ហ្វោន
+Command	ខមម៉ាន់
+Space	ស្ពេស
+dash	ដាស
+v	វី
+cd	ស៊ី ឌី
+Starter kit	ស្តាតើ ឃីត
+No	ណូ
+Frontend	ហ្វ្រុនអិន
+Testing	តេស្ទីង
+Pest	ផេស្ត
+Boost	ប៊ូស្ត
+SQLite	អេស គីវ អែល ឡាយ
+npm	អិន ភី អិម
+Yes	យេស
+Application ready	អេបភ្លីខេសិន រ៉េឌី
+VS Code	វី អេស ខូដ
+code	ខូដ
+visualstudio	វីហ្សួល ស្ទូឌីយោ
+com	ខម
+Extension	អិចស្តិនសិន
+Intelephense	អ៊ីនថែលលីហ្វិន
+Tailwind	ថេលវីន
+IntelliSense	អ៊ីនថែលលីសិន
+my first app	ម៉ាយ ហ្វឺស អែប
+Component	ខមផូណិន
+slot	ស្លត
+props	ប្រប់ស
+posts	ប៉ុស្តស
+nav	ណាវ
+head	ហេដ
+body	បូឌី
+run	រ៉ាន់
+build	ប៊ីល
+Menu	ម៉ឺនុយ
+Footer	ហ្វូតើ
+endforeach	អេន ហ្វរ អ៊ីច
+endif	អេនអ៊ីហ្វ
+make	មេក
+Controller	ខនត្រូលើ
+vite	វីត
+at	អែត
+xl	អិច អែល
+shadow	ស្យាដូ
+text	ថិចស្ត
+PostController	ប៉ុស្ត ខនត្រូលើ
+PageController	ផេច ខនត្រូលើ
+Controllers	ខនត្រូលើស
+Method	មេធត
+Http	អេច ធី ធី ភី
+colon	ខូឡុន
+Migration	ម៉ាយគ្រេសិន
+Model	ម៉ូដែល
+Table	តេប៊ល
+table	តេប៊ល
+Column	ខូឡាំ
+Row	រ៉ូ
+Excel	អិចសែល
+DB	ឌី ប៊ី
+CONNECTION	ខុនណិចសិន
+m	អិម
+timestamps	ថាមស្តែមស
+migrate	ម៉ាយហ្គ្រេត
+db	ឌី ប៊ី
+Fillable	ហ្វីលឡាប៊ល
+Tinker	ធីងឃើ
+create	គ្រីអេត
+published	ផាប់ប្លិចស្ដ
+Eloquent	អេឡូខ្វិន
+id	អាយឌី
+Factory	ហ្វ៊ែកធើរី
+Seeder	ស៊ីឌើ
+fake	ហ្វេក
+sentence	សិនថិនស
+latest	ឡេធិស្ត
+paginate	ផាជីណេត
+all	អល
+find	ហ្វាយន
+links	លីងស
+fresh	ហ្វ្រែស
+seed	ស៊ីដ
+Pagination	ផាជីណេសិន
+Binding	បាយឌីង
+show	សូ
+take	ថេក
+SQL	អេស គីវ អែល
+Form	ហ្វម
+Validation	វ៉ាលីដេសិន
+store	ស្តរ
+update	អាប់ដេត
+edit	អេឌីត
+csrf	ស៊ី អេស អា អេហ្វ
+Token	ថូខិន
+action	អេកសិន
+request	រីក្វេស្ត
+validate	វ៉ាលីដេត
+required	រីក្វាយអឺដ
+min	មីន
+max	ម៉ាក់ស
+redirect	រីឌីរ៉ិច
+error	អេរ័រ
+old	អូល
+PUT	ផុត
+CRUD	ក្រាដ
+Create	គ្រីអេត
+Read	រីដ
+Delete	ឌីលីត
+destroy	ឌីស្ត្រយ
+Link	លីង
+resource	រីសូស
+except	អ៊ិកសិបត
+Flash	ហ្វ្លាស
+Message	មែសសិច
+with	វីធ
+status	ស្តាធឹស
+session	សិសសិន
+confirm	ខុនហ្វឹម
+Category	ខេធីហ្គរី
+Foreign Key	ហ្វរិន ឃី
+Foreign	ហ្វរិន
+foreignId	ហ្វរិន អាយឌី
+constrained	ខនស្ត្រេន
+belongsTo	ប៊ីឡងស ធូ
+hasMany	ហាស មេនី
+categories	ខេធីហ្គរីស
+Query	ឃ្វេរី
+withCount	វីធ ខោន
+Relationship	រីលេសិនស៊ីប
+sequence	ស៊ីខ្វិនស
+nullable	ណលឡាប៊ល
+N	អិន
+Authentication	អូធិនទីខេសិន
+RegisterController	រ៉េជីស្ទើ ខនត្រូលើ
+LoginController	ឡុកអ៊ីន ខនត្រូលើ
+Register	រ៉េជីស្ទើ
+Login	ឡុកអ៊ីន
+Logout	ឡុកអោត
+Auth	អូធ
+attempt	អាថិមភ
+confirmed	ខុនហ្វឹមដ
+Middleware	មីឌលវែរ
+guest	ហ្គេស្ត
+regenerate	រីជេនណឺរេត
+invalidate	អ៊ីនវ៉ាលីដេត
+users	យូសឺស
+user	យូសឺ
+email	អ៊ីមែល
+password	ផាសវើដ
+curl	ខើល
+I	អាយ
+unique	យូនីក
+Session	សិសសិន
+comments	ខមមិនស
+CommentController	ខមមិន ខនត្រូលើ
+PostPolicy	ប៉ុស្ត ប៉ូលីស៊ី
+Policy	ប៉ូលីស៊ី
+Gate	ហ្គេត
+authorize	អូធរ៉ាយ
+can	ខែន
+Authorization	អូធរ៉ាយសេសិន
+oldest	អូលដិស្ត
+CommentPolicy	ខមមិន ប៉ូលីស៊ី
+tests	តេស្តស
+Arrange	អារេនជ
+Act	អែកថ
+Assert	អាសើត
+assertSee	អាសើត ស៊ី
+assertRedirect	អាសើត រីឌីរ៉ិច
+assertForbidden	អាសើត ហ្វបប៊ីដិន
+actingAs	អែកធីង អែស
+CommentCountTest	ខមមិន ខោន តេស្ត
+Feature	ហ្វីចើ
+CategoryController	ខេធីហ្គរី ខនត្រូលើ
+cascadeOnDelete	ខាសខេត អន ឌីលីត
+prefix	ព្រីហ្វិច
+fallback	ហ្វលប៊ែក
+Parameter	ប៉ារ៉ាម៉ែត្រ
+where	វែរ
+Number	ណាំប៊ើ
+dashboard	ដែសបត
+admin	អាដមីន
+group	គ្រុប
+patch	ផាច
+abc	អេ ប៊ី ស៊ី
+square	ស្គែរ
+XSS	អិច អេស អេស
+Service	ស៊ើវីស
+Providers	ប្រូវ៉ាយឌ័រ
+Provider	ប្រូវ៉ាយឌ័រ
+boot	ប៊ូត
+share	ស្ហែរ
+siteName	សាយណេម

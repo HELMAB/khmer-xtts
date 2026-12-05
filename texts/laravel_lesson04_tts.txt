@@ -1,0 +1,103 @@
+សួស្តីបងប្អូនទាំងអស់គ្នា។
+ថ្ងៃនេះ យើងនឹងរៀនពី View Blade និង Layout ឲ្យស៊ីជម្រៅ។
+នេះជាមេរៀនទីបួន នៃវគ្គរៀន Laravel ពីសូន្យ។
+យើងនឹងប្តូរទំព័រស្វាគមន៍
+ទៅជាទំព័រដើម របស់ Blog យើងផ្ទាល់។
+មេរៀនមុន យើង return HTML ជាអក្សរ ក្នុង Route។
+បើទំព័រវែង វានឹងពិបាកអាន ហើយច្របូកច្របល់។
+ដូច្នេះ យើងដាក់ HTML ក្នុង View វិញ។
+View គឺជារូបរាង ដែលនៅក្នុង Folder resources views។
+ហើយ Laravel ប្រើ Blade
+គឺ HTML ដែលមានសញ្ញាពិសេសខ្លះ។
+ឈ្មោះ File របស់វា បញ្ចប់ដោយ blade dot php។
+ជំហានទីមួយ។
+បង្កើត View ដោយ artisan។
+វាយ php artisan make view home។
+Laravel បង្កើត File home dot blade dot php ឲ្យយើង។
+ក្នុង Route យើងប្តូរពី welcome ទៅ home
+ហើយផ្ញើទិន្នន័យ ជា Array មាន Key។
+Key title មានតម្លៃ Blog របស់ខ្ញុំ។
+ក្នុង View យើងសរសេរ title ក្នុងសញ្ញាតង្កៀបអង្កាញ់ពីរ។
+សញ្ញានេះ បង្ហាញតម្លៃនៃ Variable លើទំព័រ។
+ជំហានទីពីរ។
+សញ្ញាតង្កៀបអង្កាញ់ពីរ ការពារយើង។
+មេរៀនមុន Route hello បញ្ចូលឈ្មោះពី URL ទៅក្នុង HTML ដោយផ្ទាល់។
+បើគេដាក់កូដ HTML ឬ JavaScript ក្នុង URL
+កូដនោះនឹងដំណើរការលើទំព័ររបស់យើង។
+នេះជាគ្រោះថ្នាក់ ដែលហៅថា XSS។
+ដូច្នេះ យើងបង្កើត View ឈ្មោះ hello
+ហើយបង្ហាញ name ក្នុងសញ្ញាតង្កៀបអង្កាញ់ពីរ។
+Route ផ្ញើ name ទៅ View ជាមួយ Array ដូចមុន។
+សាកបើក hello ដោយមានកូដ HTML ក្នុង URL។
+Blade បង្ហាញវាជាអក្សរធម្មតា មិនដំណើរការទេ។
+ដូច្នេះ ពេលបង្ហាញទិន្នន័យ ត្រូវប្រើ View និងសញ្ញានេះជានិច្ច។
+ជំហានទីបី។
+បង្ហាញបញ្ជីអត្ថបទ។
+ក្នុង Route យើងបង្កើត posts
+ជា Array នៃអត្ថបទបី ដូចមេរៀនទីពីរ។
+រួចផ្ញើ posts ទៅ View ជាមួយ title។
+ក្នុង Blade យើងប្រើ foreach ដោយមានសញ្ញា at នៅខាងមុខ។
+រាល់ជុំ យើងបង្ហាញ title author និង views។
+ហើយ if បង្ហាញពាក្យ ពេញនិយម
+តែពេល views ចាប់ពីមួយរយឡើងទៅ។
+កុំភ្លេចបិទ ដោយ endif និង endforeach។
+មើល! អត្ថបទទាំងបី បង្ហាញហើយ។
+តែទំព័រនេះ មិនទាន់ស្អាតទេ។
+ជំហានទីបួន។
+View ក្នុង Folder និង with។
+ពេល View ច្រើន យើងរៀបវាក្នុង Folder។
+វាយ php artisan make view admin dot dashboard។
+Laravel បង្កើត Folder admin ហើយដាក់ dashboard នៅខាងក្នុង។
+ពេលហៅ View ក្នុង Folder យើងប្រើសញ្ញាចុច ជំនួសសញ្ញា slash។
+ក្នុង Route admin dashboard យើង return view admin dot dashboard។
+ហើយផ្ញើទិន្នន័យ ដោយ with ជំនួស Array ក៏បាន។
+with user សុខា មានន័យដូច Array ដែរ។
+បើក admin dashboard ក្នុង Browser។
+ទំព័រស្វាគមន៍ សុខា ដោយផ្ទាល់។
+ជំហានទីប្រាំ។
+ចែកទិន្នន័យ ទៅគ្រប់ View។
+ទិន្នន័យខ្លះ ត្រូវការនៅគ្រប់ទំព័រ ដូចជាឈ្មោះគេហទំព័រ។
+យើងមិនចង់ផ្ញើវា ពីគ្រប់ Route ទេ។
+បើក File App Service Provider ក្នុង Folder app Providers។
+ក្នុង Method boot យើងសរសេរ View share។
+siteName មានតម្លៃ Laravel Blog
+ហើយគ្រប់ View អាចប្រើ siteName បានភ្លាម។
+ជំហានទីប្រាំមួយ។
+បង្កើត Layout។
+គេហទំព័រមួយ មានផ្នែកខ្លះ ដែលដូចគ្នាគ្រប់ទំព័រ
+ដូចជា Menu និង Footer។
+យើងសរសេរវាតែម្តង ក្នុង Component មួយ ឈ្មោះ layout។
+វាយ php artisan make component layout dash dash view។
+ផ្នែកខាងលើ គឺ head របស់ HTML។
+props ប្រកាសថា Component នេះ ទទួល title។
+ហើយ vite ភ្ជាប់ CSS របស់ Tailwind។
+ផ្នែក body មាន nav សម្រាប់ Menu
+ដែលបង្ហាញ siteName ពី View share។
+ហើយ slot គឺជាកន្លែង
+ដែលខ្លឹមសារនៃទំព័រ នឹងចូលមក។
+ជំហានទីប្រាំពីរ។
+ប្រើ Layout ក្នុងទំព័រ home។
+យើងរុំទំព័រ ដោយ x layout។
+អ្វីដែលនៅខាងក្នុង នឹងចូលទៅក្នុង slot។
+ហើយ class ដូចជា text xl និង shadow
+គឺជា class របស់ Tailwind សម្រាប់តុបតែង។
+បន្ទាប់មក វាយ npm run build
+ដើម្បីបង្កើត File CSS។
+អស្ចារ្យ! ទំព័រដើមរបស់ Blog យើង ស្អាតហើយ។
+មាន Menu ដែលបង្ហាញឈ្មោះ Laravel Blog នៅខាងលើ
+ហើយអត្ថបទ នៅក្នុងប្រអប់ពណ៌ស។
+សង្ខេបមេរៀនថ្ងៃនេះ។
+view បញ្ជូនទិន្នន័យ ពី Route ទៅ Blade ជា Array ឬ with។
+សញ្ញាតង្កៀបអង្កាញ់ពីរ បង្ហាញទិន្នន័យ ហើយការពារ XSS។
+View ក្នុង Folder ហៅដោយសញ្ញាចុច។
+View share ចែកទិន្នន័យ ទៅគ្រប់ View។
+foreach និង if ប្រើបានក្នុង Blade។
+ហើយ Layout ជួយឲ្យយើង សរសេរផ្នែករួមតែម្តង។
+លំហាត់។
+បង្កើត View ថ្មី ឈ្មោះ about
+ដែលប្រើ Layout ដូចគ្នា។
+រួចប្តូរ Route about ឲ្យ return view about។
+បន្ទាប់មក ប្រើ Layout ក្នុង View hello និង admin dashboard ផងដែរ។
+មេរៀនបន្ទាប់ យើងនឹងរៀនពី Controller។
+សង្ឃឹមថាមេរៀននេះមានប្រយោជន៍។
+កុំភ្លេចចុចតាមដាន សម្រាប់មេរៀនបន្ទាប់។
