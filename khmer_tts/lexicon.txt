@@ -175,7 +175,7 @@ body	បូឌី
 run	រ៉ាន់
 build	ប៊ីល
 Menu	ម៉ឺនុយ
-Footer	ហ្វូតើ
+Footer	ហ្វូត ធឺ
 endforeach	អេន ហ្វរ អ៊ីច
 endif	អេនអ៊ីហ្វ
 make	មេក
@@ -330,5 +330,37 @@ Service	ស៊ើវីស
 Providers	ប្រូវ៉ាយឌ័រ
 Provider	ប្រូវ៉ាយឌ័រ
 boot	ប៊ូត
-share	ស្ហែរ
+share	ស៊ែរ
 siteName	សាយណេម
+Sbek	ស្បែក
+Sbek Companion	ស្បែក ខំ ផេន នៀន
+Companion	ខំ ផេន នៀន
+WordPress	វើរ ប្រេស
+org	អ័រក
+Theme	ធីម
+plugin	ផ្លាកអ៊ីន
+Plugin	ផ្លាកអ៊ីន
+English	អង់គ្លេស
+Translation	ត្រេនស្លេសិន
+draft	ដ្រាហ្វ
+buttons	ប៊ូតុង
+Facebook	ហ្វេសប៊ុក
+Telegram	តេឡេក្រាម
+Newsletter	ញូវស៍ឡេតទ័រ
+SEO	អេស អ៊ី អូ
+Google	ហ្គូហ្គល
+Analytics	អាណាលីទិច
+lockout	ឡុកអៅ
+Demo	ដេម៉ូ
+content	ខនថេន
+Hero	ហ៊ីរ៉ូ
+grid	ហ្គ្រីដ
+Breaking	ប្រេកឃីង
+news	ញូវស៍
+ticker	ធីក ខឺ
+block	ប្លុក
+Customizer	ខាស់ ធើ ម៉ាយ ហ្សឺ
+jQuery	ជេឃ្វើរី
+KB	ឃីឡូបៃ
+Share buttons	ស៊ែរ ប៊ូតុង
+WordPress dot org	វើរ ប្រេស ដត អរ

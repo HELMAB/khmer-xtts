@@ -301,10 +301,31 @@ the same storyboard works with any `read` output via `--narration`.
 5. **Report:** path, duration, size, what each scene shows, how captions differ from the TTS text, and
    that the user should watch it before posting (you cannot hear or watch it).
 
+Storyboard `"caption_box": false` draws captions without the box, larger, on a soft dark shadow (the user's
+pick for the Sbek promo).
+
+**Tech look: glass widgets** (`khmer_tts/glass.py`, example `videos/sbek_promo.json`). Storyboard `"glass": true`
+gives the badge and plain chips a clear-glass look, `"particles": true` adds glowing specks. The user's chosen style
+follows iOS widgets: nearly transparent glass that blurs what is behind it, a rim lit at the top-left and bottom-right,
+white left-aligned text (uppercase eyebrow, big number, small line) and square line-icon tiles. Any scene takes
+`widgets` (see the module docstring: `stat` with a count-up, `card`, `toggle`, `icon`, `status`). Lay them out as a
+dashboard row on the dark backdrop under the window (step `media_h: 470`, row at y 975, h 210: two 375-wide cards at
+x 100/505, or a card + two 175 tiles at 505/705, or three 250-wide stats), not over white screenshots, and drop the
+chips in those scenes.
+
+**3D camera on screenshots** (`khmer_tts/camera.py`): storyboard `"camera": "3d"` makes every browser window
+swing in from a 3D tilt, sway gently, and at its `focus_line` push into the `focus` box (the page zooms inside the
+window with the ring), then hold. Per media: `"zoom"` (max, default 1.8; 1 = no push-in), `"tilt"` (entrance
+degrees, default 24), `"camera": false` to keep one window flat. Wide, short focus boxes (a ticker row) barely zoom;
+a small box (a button, a settings panel) gives the strongest push-in. The user asked for it on the Sbek promo.
+
 **Background music** (storyboard `music`, mixed in `khmer_tts/music.py`, ducked under the voice):
 - `{"synth": "ambient", "seed": 3, "level_db": -26, "duck_db": 7}`: an original synthesized bed (A minor
   pentatonic pads, drone, roneat-like mallet motif, reverb), so there are no licensing issues; change `seed` for
   a different motif. Sits ~13 dB under the voice while it speaks and swells in pauses and the outro.
+- `{"synth": "tech", "seed": 0, "level_db": -27, "duck_db": 8}`: an original upbeat electronic groove (~116 bpm,
+  Am-F-C-G, four-on-the-floor kick, hats, clap, bass, plucky arpeggio with echo, sidechain pump; two-bar intro and a
+  riser into the drop) for product promos and tech videos; seed changes the tempo (116/120/124). Example: `videos/sbek_promo.json`.
 - `{"file": "path.mp3", "level_db": -26, "duck_db": 7}`: a track the user has rights to (looped if short).
 Ask which the user wants; never pick copyrighted music, a TikTok sound, or music separated from someone
 else's recording on your own. Explainer style only (the news renderer has no music bed yet).
@@ -314,7 +335,12 @@ Layout constants (card positions, caption height, colours, SFX levels) live at t
 `khmer_tts/video.py`. Change them there, not per video. The look: near-black background with a fading
 grid and two brand glows (`make_background`), macOS-style windows with drop shadows, no progress bar
 (the user asked for it to be removed; don't bring it back).
-Storyboard `background`: `aurora` (animated blue/purple glows; the user's pick for Vercel, use it by default),
+Storyboard `"background": "backdrop"` with `"backdrop": {"file", "crop_h", "dim", "saturation", "blur", "scroll"}`
+scrolls a tall screenshot of the product's own page (capture ~1440×6000, set `crop_h` above any footer/blank end)
+behind everything, heavily blurred; greys and whites sink to dark navy so only its colours glow (the user's pick for
+the Sbek promo, best with `"glass": true`). `"background": "wave"`: deep indigo sky over a slowly drifting lighter-blue wave (the iOS-widget wallpaper the user
+picked for tech videos; colours via `"wave": {"top", "crest", "mid", "deep", "edge"}`). Pair it with
+`"glass_glow": "#7F8CFF"` (blue-violet glass rims instead of the accent) and `"particles_color": "#A9B8FF"`. Storyboard `background`: `aurora` (animated blue/purple glows; the user's pick for Vercel, use it by default),
 `spotlight`, `beams`, or the old `grid` (the user found it muddy and banded). All but `grid` are dithered so
 gradients don't band in H.264. Aurora mixes `brands.a` and `brands.b`, so give `b` a distinct hue of the brand's
 palette (Vercel: `#0070F3` + `#7928CA`).

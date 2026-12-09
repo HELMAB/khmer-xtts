@@ -1,0 +1,26 @@
+សួស្តីបងប្អូនទាំងអស់គ្នា។
+ថ្ងៃនេះ ខ្ញុំមានដំណឹងល្អ ចង់ចែករំលែក។
+WordPress Theme ដំបូងរបស់ខ្ញុំ
+ត្រូវបានដាក់នៅលើ WordPress dot org ហើយ។
+ឈ្មោះ Sbek (ស្បែក) និង Plugin Sbek Companion។
+ចង់បើក Website ព័ត៌មានជាភាសាខ្មែរ មែនទេ?
+Sbek ជា News Theme ដែលបង្កើតឡើងសម្រាប់ភាសាខ្មែរ។
+មាន Hero grid និង Breaking news ticker
+ព្រមទាំង Video block តាម Category។
+មាន Font ខ្មែរ ដប់មួយ ស្រាប់ ក្នុង Customizer។
+ហើយស្រាលណាស់ CSS ត្រឹម ដប់ KB
+គ្មាន jQuery ទេ។
+Plugin Sbek Companion ធ្វើឱ្យ Website មានពីរភាសា។
+ខ្មែរ និង English
+ដោយមិនបាច់ប្រើ Translation plugin។
+ចុចតែម្តង បង្កើត English draft បានភ្លាម។
+មាន Share buttons សម្រាប់ Facebook និង Telegram។
+Newsletter នៅក្នុង Footer។
+SEO និង Google Analytics
+ព្រមទាំង Login lockout ការពារ Website។
+ចុចតែម្តង នាំចូល Demo content
+ជាងមួយរយសែសិប Post ជាភាសាខ្មែរ និង English។
+ទាំងពីរ ឥតគិតថ្លៃ នៅលើ WordPress dot org។
+ស្វែងរកពាក្យ Sbek ហើយដំឡើងសាកល្បងថ្ងៃនេះ។
+កុំភ្លេចចុចតាមដាន
+និងចែករំលែកដល់មិត្តភក្តិ ដែលធ្វើ Website។

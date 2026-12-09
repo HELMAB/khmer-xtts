@@ -231,7 +231,94 @@ def khmer(seconds: float, sr: int, seed: int = 0) -> np.ndarray:
     return (0.9 * out / (np.abs(out).max() + 1e-9)).astype(np.float32)
 
 
-SYNTHS = {"ambient": ambient, "khmer": khmer}
+# ---------------------------------------------------------------- "tech": upbeat product-video bed
+# An original ~116 bpm electronic groove in A minor, i-VI-III-VII (Am F C G), one chord per bar: four-on-the-floor
+# kick, off-beat hats, a soft clap on 2 and 4, an eighth-note bass and a plucky sixteenth arpeggio with a dotted
+# echo, all pumping under the kick (sidechain). Two bars of arpeggio + pad open it, a noise riser leads into the drop.
+
+TECH_CHORDS = [(57, 60, 64), (53, 57, 60), (48, 52, 55), (55, 59, 62)]  # MIDI: Am F C G
+ARP = [0, 1, 2, 1, 2, 0, 1, 2, 0, 2, 1, 2, 0, 1, 2, 1]  # chord-tone index per sixteenth
+
+
+def _midi(n: float) -> float:
+    return 440.0 * 2 ** ((n - 69) / 12)
+
+
+def _kick(sr: int) -> np.ndarray:
+    t = np.arange(int(0.35 * sr)) / sr
+    f = 48 + 110 * np.exp(-t * 32)
+    return (np.sin(2 * np.pi * np.cumsum(f) / sr) * np.exp(-t * 9)).astype(np.float32)
+
+
+def _noise_hit(sr: int, dur: float, decay: float, seed: int, bright: bool) -> np.ndarray:
+    n = int(dur * sr)
+    x = np.random.default_rng(seed).standard_normal(n).astype(np.float32)
+    if bright:  # crude high-pass: difference of samples
+        x = np.diff(x, prepend=0) * 0.6
+    else:  # band-ish: smooth a little
+        x = np.convolve(x, np.ones(4) / 4, mode="same")
+    t = np.arange(n) / sr
+    return (x * np.exp(-t * decay) * np.minimum(1, t * 2000)).astype(np.float32)
+
+
+def _saw(f: float, sr: int, dur: float, harmonics: int = 8, decay: float = 0.0) -> np.ndarray:
+    t = np.arange(int(dur * sr)) / sr
+    out = sum(np.sin(2 * np.pi * f * k * t) / k * (0.75 ** k) for k in range(1, harmonics + 1))
+    env = np.minimum(1, t * 400) * (np.exp(-t * decay) if decay else 1)
+    return (out * env).astype(np.float32)
+
+
+def tech(seconds: float, sr: int, seed: int = 0) -> np.ndarray:
+    """Mono upbeat bed, peak-normalised to 0.9 (see the notes above)."""
+    bpm = 116 + 4 * (seed % 3)
+    beat = 60 / bpm
+    bar = 4 * beat
+    n = int(seconds * sr)
+    drums, bass, arp, pad = (np.zeros(n, np.float32) for _ in range(4))
+    kick, clap = _kick(sr), _noise_hit(sr, 0.25, 18, 1, False)
+    hats = [_noise_hit(sr, 0.06, 70, 10 + i, True) for i in range(4)]
+    intro = 2 * bar
+    n_bars = int(seconds / bar) + 1
+    for b in range(n_bars):
+        t0 = b * bar
+        chord = TECH_CHORDS[b % 4]
+        drop = t0 >= intro
+        # pad: whole bar, soft saw chord an octave down from the arp
+        for m in chord:
+            _add(pad, _saw(_midi(m), sr, bar + 0.05, 5) * np.hanning(int((bar + 0.05) * sr)).astype(np.float32) ** 0.3,
+                 t0, sr, 0.18)
+        for st in range(16):  # arpeggio sixteenths, two octaves up, with accents
+            note = chord[ARP[st]] + 12
+            _add(arp, _saw(_midi(note), sr, 0.22, 6, decay=16), t0 + st * beat / 4, sr, 0.9 if st % 4 == 0 else 0.6)
+        if not drop:
+            continue
+        for q in range(4):
+            _add(drums, kick, t0 + q * beat, sr, 1.0)
+            _add(drums, hats[q], t0 + q * beat + beat / 2, sr, 0.35)
+            if q in (1, 3):
+                _add(drums, clap, t0 + q * beat, sr, 0.45)
+        for e in range(8):  # bass eighths on the root, octave jump on the last
+            root = chord[0] - 24 + (12 if e == 7 else 0)
+            _add(bass, _saw(_midi(root), sr, beat / 2 * 0.9, 4, decay=5), t0 + e * beat / 2, sr, 0.8)
+    # riser into the drop
+    rn = int(bar * sr)
+    riser = np.random.default_rng(seed).standard_normal(rn).astype(np.float32) * np.linspace(0, 1, rn) ** 2
+    _add(drums, np.diff(riser, prepend=0) * 0.25, intro - bar, sr, 1.0)
+    # dotted-eighth echo on the arp
+    d = int(0.75 * beat * sr)
+    echo = np.zeros(n, np.float32)
+    echo[d:] = arp[:-d]
+    arp = arp + 0.35 * echo
+    # sidechain pump from the kick (after the intro)
+    t = np.arange(n) / sr
+    phase = (t % beat) / beat
+    pump = np.where(t >= intro, 1 - 0.55 * np.exp(-phase * 7), 1).astype(np.float32)
+    mix = 0.9 * drums + (0.55 * bass + 0.22 * arp + 0.35 * pad) * pump
+    mix = _reverb(mix, sr, seconds=1.4, mix=0.15, seed=seed)
+    return (0.9 * mix / (np.abs(mix).max() + 1e-9)).astype(np.float32)
+
+
+SYNTHS = {"ambient": ambient, "khmer": khmer, "tech": tech}
 
 
 def load_track(path: Path, sr: int) -> np.ndarray:

@@ -26,6 +26,7 @@ import numpy as np
 import soundfile as sf
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
+from . import glass as G
 from .article import SENTENCE_ENDINGS, read_lines
 from .voices import PROJECT_ROOT
 
@@ -53,6 +54,9 @@ LOUDNORM = "loudnorm=I=-14:TP=-1.5:LRA=11"  # TikTok/Reels-level loudness
 # Storyboard "theme": "pro" — a neutral studio look (brand lockup, editorial headers, minimal windows,
 # boxless captions, calm easing). The default theme keeps the original look.
 PRO = False
+CAMERA = False  # storyboard "camera": "3d" — browser windows tilt in, sway and push into their focus (camera.py)
+CAPTION_PLAIN = False  # storyboard "caption_box": false — captions without a box, on a soft shadow
+GLASS = False  # storyboard "glass": true — frosted chips, caption box and widgets (see glass.py)
 CHECKS = True  # storyboard "checks": false drops the check mark beside strong chips
 CAPTION_BOX = (8, 10, 20, 200)
 PRO_CAPTION_CY = 1440  # pro captions sit lower, on a bottom scrim
@@ -235,6 +239,8 @@ class Element:
     dy: int = 40          # slide distance
     scale_in: bool = False
     anim: object = None   # optional t -> image of the same size (e.g. a page scrolling inside a window)
+    glass: bool = False   # frost the frame under it (glass.py)
+    bob: float = 0.0      # px of gentle float after it lands
 
 
 @dataclass
@@ -318,6 +324,11 @@ def _chip(text: str, size: int, color, strong: bool) -> Image.Image:
         else:
             d.ellipse((px, cy - dot // 2, px + dot, cy + dot // 2), fill=HIGHLIGHT + (255,))
         img.alpha_composite(t, (px + dot + 14, py))
+        return img
+    if not strong and GLASS:
+        t = text_image(text, size, "Medium", G.INK, max_w=10_000, line_gap=1.3)
+        img = G.panel(t.width + 52, t.height + 28, radius=(t.height + 28) // 2)
+        img.alpha_composite(t, (26, 14))
         return img
     if not strong:
         return pill(text, size, TEXT, (255, 255, 255, 18), outline=color + (150,))
@@ -659,6 +670,17 @@ def build_media(media: dict, top: int, max_h: int, at, sfx: list, root: Path) ->
         crop = media.get("crop", (0, 0, shot.width, shot.height))
         if BAR_H + crop[3] * CONTENT_W / crop[2] > max_h:  # too tall for the slot: trim the bottom
             crop = (crop[0], crop[1], crop[2], int((max_h - BAR_H) * crop[2] / CONTENT_W))
+        if CAMERA and media.get("camera", True) and not media.get("scroll"):
+            from .camera import MARGIN as CM, BrowserCamera
+            fl = at(media["focus_line"]) if media.get("focus") and "focus_line" in media else \
+                (t if media.get("focus") else None)
+            cam = BrowserCamera(shot, crop, CONTENT_W, media["url"], t, fl, media.get("focus"),
+                                zoom=media.get("zoom", 1.8), tilt=media.get("tilt", 24), seed=int(t * 10) % 7)
+            els.append(Element(cam(t + 5), MARGIN - CM, top - CM, t, dy=0, anim=cam))
+            if fl is not None:
+                sfx.append((fl + 0.2, "pop"))
+            sfx.append((t, "swish"))
+            return els, top + cam.h
         win, s = browser_window(shot, crop, CONTENT_W, media["url"])
         # scroll: [[crop y, line], ...], the page glides to each y as its line is spoken
         stops = [(min(y, shot.height - crop[3]), at(line)) for y, line in media.get("scroll", [])]
@@ -761,7 +783,7 @@ def build_step(scene: dict, brands: dict, at, sfx: list, root: Path) -> list[Ele
         chip = _chip(text, 30, color, "strong" in style)
         if x + chip.width > CONTENT_R and x > MARGIN:
             x, y = MARGIN, y + chip.height + 12
-        els.append(Element(chip, x, y, at(line), dy=20, scale_in=True))
+        els.append(Element(chip, x, y, at(line), dy=20, scale_in=True, glass=GLASS and "strong" not in style))
         sfx.append((at(line), "ding" if "strong" in style else "pop"))
         x += chip.width + 12
     return els
@@ -769,9 +791,13 @@ def build_step(scene: dict, brands: dict, at, sfx: list, root: Path) -> list[Ele
 
 def set_theme(sb: dict) -> None:
     """Storyboard "theme": "pro" switches every builder to the studio look (see PRO)."""
-    global PRO, CHECKS, CARD_BG, CAPTION_BOX, WIN_BG, WIN_BAR, WIN_R, SHADOW, MUTED, ANIM, SCENE_FADE
+    global PRO, GLASS, CAMERA, CAPTION_PLAIN, CHECKS, CARD_BG, CAPTION_BOX, WIN_BG, WIN_BAR, WIN_R, SHADOW, MUTED, ANIM, SCENE_FADE
     PRO = sb.get("theme") == "pro"
     CHECKS = sb.get("checks", True)
+    GLASS = bool(sb.get("glass"))
+    CAPTION_PLAIN = sb.get("caption_box", True) is False
+    CAMERA = sb.get("camera") == "3d"
+    G.GLOW = hex_rgb(sb["glass_glow"]) if sb.get("glass_glow") else None
     if sb.get("pace") == "slow":  # gentler entrances and cross-fades for reflective videos
         ANIM, SCENE_FADE = 0.75, 0.6
     if PRO:
@@ -835,6 +861,7 @@ def build_timeline(sb: dict, root: Path):
             counter = "" if verdict or not s["number"] else f"{s['number']} / {compare_total:02d}"
         else:
             raise SystemExit(f"unknown scene type {kind!r} (title, headline, compare, points, step, quote)")
+        els += G.build_widgets(s.get("widgets", []), at, sfx)
         scenes.append(Scene(t0, t1, els, counter, captions=s.get("captions", kind != "quote")))
 
     total = max(t_outro + (outro["seconds"] if outro else 0.5), narration_end + 0.5)
@@ -867,6 +894,19 @@ def build_timeline(sb: dict, root: Path):
 
 
 def caption_image(text: str) -> Image.Image:
+    if CAPTION_PLAIN and not PRO:  # no box: a wide soft shadow plus a tight one keep it readable on any background
+        t = text_image(text, 54, "Bold", TEXT, max_w=CONTENT_W - 20, highlight=HIGHLIGHT, line_gap=1.5)
+        pad = 30
+        out = Image.new("RGBA", (t.width + 2 * pad, t.height + 2 * pad), (0, 0, 0, 0))
+        sh = Image.new("RGBA", t.size, (0, 0, 0, 0))
+        sh.putalpha(t.getchannel("A"))
+        out.alpha_composite(sh, (pad, pad + 3))
+        wide = out.filter(ImageFilter.GaussianBlur(12))
+        wide.alpha_composite(wide)  # darker halo
+        tight = out.filter(ImageFilter.GaussianBlur(3))
+        wide.alpha_composite(tight)
+        wide.alpha_composite(t, (pad, pad))
+        return wide
     if not PRO:
         return text_image(text, 50, "Bold", TEXT, max_w=CONTENT_W - 60, highlight=HIGHLIGHT, line_gap=1.5)
     t = text_image(text, 54, "Bold", TEXT, max_w=CONTENT_W - 20, highlight=HIGHLIGHT, line_gap=1.45)
@@ -975,12 +1015,103 @@ class Aurora:
         return Image.fromarray(np.clip(big + self.grain, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
 
 
+class Backdrop:
+    """Animated backdrop from a tall screenshot (e.g. the product's own homepage): heavily blurred, dimmed and
+    saturated, scrolling slowly down the page and back, with a vignette so the top badge and captions stay calm.
+    Storyboard: "background": "backdrop", "backdrop": {"file", "crop_h", "dim", "saturation", "scroll"}."""
+
+    def __init__(self, spec: dict, root: Path):
+        from PIL import ImageEnhance
+        img = Image.open(root / spec["file"]).convert("RGB")
+        if spec.get("crop_h"):
+            img = img.crop((0, 0, img.width, spec["crop_h"]))
+        bw = W + 200
+        img = img.resize((bw, int(img.height * bw / img.width)), Image.LANCZOS)
+        small = img.resize((bw // 8, img.height // 8), Image.BILINEAR).filter(ImageFilter.GaussianBlur(spec.get("blur", 3.5)))
+        img = small.resize(img.size, Image.BICUBIC)
+        img = ImageEnhance.Color(img).enhance(spec.get("saturation", 1.5))
+        # keep colour, drop the page's white/grey: brightness follows saturation, greys sink to a dark navy
+        rgb = np.asarray(img, np.float32)
+        sat = (rgb.max(2) - rgb.min(2)) / (rgb.max(2) + 1)
+        keep = (0.08 + 0.92 * np.clip(sat * 1.6, 0, 1) ** 1.3)[..., None]
+        base = np.array(spec.get("base", (7, 9, 20)), np.float32)
+        if spec.get("mono"):  # one colour: the page's light/shape only, tinted with this hex (fewer colours)
+            lum = (rgb @ np.array([0.299, 0.587, 0.114], np.float32))[..., None] / 255
+            rgb = lum * 255 * np.array(hex_rgb(spec["mono"]), np.float32) / 255
+        rgb = base + rgb * keep * spec.get("dim", 0.55)
+        self.img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+        self.span = max(0, img.height - H)
+        self.speed = spec.get("scroll", 22)  # px per second
+        # vignette: darker at the top (badge, TikTok's search bar) and bottom (captions, TikTok's text)
+        yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+        r = np.sqrt(((xx - W / 2) / (W * 0.75)) ** 2 + ((yy - H * 0.45) / (H * 0.7)) ** 2)
+        edge = np.clip((r - 0.45) / 0.6, 0, 1) ** 1.5 * 150
+        vert = np.maximum(np.clip((260 - yy) / 260, 0, 1) * 90, np.clip((yy - 1450) / 470, 0, 1) * 120)
+        a = np.clip(np.maximum(edge, vert), 0, 230).astype(np.uint8)
+        self.vignette = Image.new("RGBA", (W, H), (4, 5, 10, 0))
+        self.vignette.putalpha(Image.fromarray(a, "L"))
+        self.grain = np.random.default_rng(1).normal(0, 1.6, (H, W, 1)).astype(np.float32)
+
+    def __call__(self, t: float) -> Image.Image:
+        if self.span:
+            period = 2 * self.span / self.speed  # down the page and back up, eased at the ends
+            y = int(self.span * (0.5 - 0.5 * math.cos(2 * math.pi * t / period)))
+        else:
+            y = 0
+        x = int(100 + 70 * math.sin(t / 8))
+        frame = self.img.crop((x, y, x + W, y + H))
+        frame = Image.fromarray(np.clip(np.asarray(frame, np.float32) + self.grain, 0, 255).astype(np.uint8), "RGB")
+        frame = frame.convert("RGBA")
+        frame.alpha_composite(self.vignette)
+        return frame
+
+
+class Wave:
+    """Deep indigo sky over a lighter blue wave that slopes up to the right and drifts slowly; the blue fades
+    to near-black navy toward the bottom (after an iOS-widget wallpaper the user picked).
+    Storyboard: "background": "wave", optional "wave": {"top", "crest", "deep", "edge"} (hex / edge 0-1 of H)."""
+    S = 4
+
+    def __init__(self, spec: dict):
+        self.top = np.array(hex_rgb(spec.get("top", "#090025")), np.float32)
+        self.crest = np.array(hex_rgb(spec.get("crest", "#22407F")), np.float32)
+        self.mid = np.array(hex_rgb(spec.get("mid", "#0E1A48")), np.float32)
+        self.deep = np.array(hex_rgb(spec.get("deep", "#040924")), np.float32)
+        self.edge = spec.get("edge", 0.34)
+        h, w = H // self.S, W // self.S
+        self.y, self.x = np.mgrid[0:h, 0:w].astype(np.float32) * self.S
+        self.grain = np.random.default_rng(2).normal(0, 1.5, (H, W, 1)).astype(np.float32)
+
+    def __call__(self, t: float) -> Image.Image:
+        x, y = self.x, self.y
+        u = x / W
+        # wave edge: higher on the right, with two slow travelling undulations
+        edge = H * (self.edge + 0.09 * (0.5 - u) + 0.022 * np.sin(2 * np.pi * (u * 0.9 + t / 14))
+                    + 0.012 * np.sin(2 * np.pi * (u * 2.1 - t / 9) + 1.3))
+        d = y - edge  # px below the edge
+        inside = np.clip(d / 6 + 0.5, 0, 1)[..., None]  # soft, anti-aliased edge
+        depth = np.clip(d / (H * 0.55), 0, 1)[..., None]
+        water = np.where(depth < 0.45, self.crest + (self.mid - self.crest) * (depth / 0.45),
+                         self.mid + (self.deep - self.mid) * ((depth - 0.45) / 0.55))
+        # a faint lit band just under the crest
+        water = water + 10 * np.exp(-np.clip(d, 0, None) / 40)[..., None]
+        sky = self.top + np.clip((edge[..., None] - y[..., None]) / H, 0, 1) * 0  # flat indigo
+        img = sky * (1 - inside) + water * inside
+        big = np.asarray(Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGB").resize((W, H), Image.BICUBIC),
+                         np.float32)
+        return Image.fromarray(np.clip(big + self.grain, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+
+
 def background(sb: dict):
     """Storyboard "background": grid (default), spotlight, beams (static, drifting) or aurora (animated).
     Returns a large still to crop from, or a callable t -> frame-sized image."""
     # "glow": [hex, hex] sets the backdrop colours when the brand colours would mix to mud (e.g. red + green)
     a, b = map(hex_rgb, sb.get("glow", (sb["brands"]["a"]["color"], sb["brands"]["b"]["color"])))
     style = sb.get("background", "grid")
+    if style == "backdrop":
+        return Backdrop(sb["backdrop"], PROJECT_ROOT)
+    if style == "wave":
+        return Wave(sb.get("wave", {}))
     makers = {"grid": make_background, "spotlight": make_spotlight, "beams": make_beams, "aurora": Aurora,
               "studio": make_studio}
     if style not in makers:
@@ -1018,10 +1149,21 @@ def paste(frame: Image.Image, el: Element, t: float, scene_alpha: float) -> None
     a = min(1.0, p * 1.6) * scene_alpha
     if a <= 0.01:
         return
-    img = with_alpha(img, a)
-    # alpha_composite needs the source fully inside the frame
+    if el.bob and p >= 1:
+        y += G.bob(el, t)
     if x < 0 or y < 0 or x + img.width > W or y + img.height > H:
-        return
+        return  # alpha_composite needs the source fully inside the frame
+    if el.glass:
+        mask = G.mask_of(el.img)
+        if mask.size != img.size:
+            mask = mask.resize(img.size, Image.BILINEAR)
+        sh, pad = G.drop_shadow(mask), G.SHADOW_PAD
+        if x >= pad and y >= pad and x + img.width + pad <= W and y + img.height + pad <= H:
+            frame.alpha_composite(with_alpha(sh, a), (x - pad, y - pad))
+        G.frost(frame, mask, x, y, a)
+        if 0 <= t - el.t_in - 0.15 < G.SHINE_S:
+            img = G.shine(img, mask, (t - el.t_in - 0.15) / G.SHINE_S)
+    img = with_alpha(img, a)
     frame.alpha_composite(img, (x, y))
 
 
@@ -1037,7 +1179,11 @@ def render_frame(n: int) -> bytes:
         ox = oy = 80  # a still stage reads calmer than a drifting one
     frame = st["bg"](t) if callable(st["bg"]) else st["bg"].crop((ox, oy, ox + W, oy + H))
 
+    if st.get("particles"):
+        st["particles"].draw(frame, t)
     # top overlay: series badge + section counter
+    if GLASS:
+        G.frost(frame, G.mask_of(st["badge"]), MARGIN, SAFE_TOP, 1.0)
     frame.alpha_composite(st["badge"], (MARGIN, SAFE_TOP))
     show_captions = True
     for sc in st["scenes"]:
@@ -1059,11 +1205,18 @@ def render_frame(n: int) -> bytes:
             dy = int(10 * (1 - ease_out(p)))
             frame.alpha_composite(with_alpha(img, p), (CX - img.width // 2, PRO_CAPTION_CY - img.height // 2 + dy))
             break
+        if start <= t < end and CAPTION_PLAIN:
+            p = min(1.0, (t - start) / 0.15)
+            dy = int(8 * (1 - ease_out(p)))
+            frame.alpha_composite(with_alpha(img, p), (CX - img.width // 2, CAPTION_CY - img.height // 2 + dy))
+            break
         if start <= t < end:
             a = min(1.0, (t - start) / 0.12)
             box_w, box_h = CONTENT_W, img.height + 40
             box = st["caption_boxes"].setdefault(box_h, _caption_box(box_w, box_h))
             y = CAPTION_CY - box_h // 2
+            if GLASS:
+                G.frost(frame, G.mask_of(box), MARGIN, y, a)
             frame.alpha_composite(with_alpha(box, a), (MARGIN, y))
             frame.alpha_composite(with_alpha(img, a), (CX - img.width // 2, y + 20))
             break
@@ -1071,6 +1224,8 @@ def render_frame(n: int) -> bytes:
 
 
 def _caption_box(w: int, h: int) -> Image.Image:
+    if GLASS:  # a darker slab so white captions stay readable over the frosted background
+        return G.panel(w, h, radius=28, tint=(10, 12, 22, 190))
     box = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     ImageDraw.Draw(box).rounded_rectangle((0, 0, w - 1, h - 1), radius=28, fill=CAPTION_BOX)
     return box
@@ -1181,13 +1336,18 @@ def overlays(sb: dict, scenes: list, root: Path) -> dict:
         badge = lockup(sb, root)
     else:
         badge = pill(sb["title"], 30, TEXT, (255, 255, 255, 26), outline=(255, 255, 255, 60))
+        if GLASS:
+            badge = G.panel(badge.width, badge.height, radius=badge.height // 2)
+            badge.alpha_composite(text_image(sb["title"], 30, "Medium", G.INK, max_w=10_000, line_gap=1.3), (26, 14))
     make = counter_image if PRO else (lambda c: pill(c, 30, ACCENT_INK, HIGHLIGHT + (255,), weight="Bold"))
     counters = {sc.counter: make(sc.counter) for sc in scenes if sc.counter}
     scrim_h = 620
     ramp = np.linspace(0, 1, scrim_h, dtype=np.float32) ** 1.6 * 215
     scrim = Image.new("RGBA", (W, scrim_h), (0, 0, 0, 0))
     scrim.putalpha(Image.fromarray(np.repeat(ramp[:, None], W, 1).astype(np.uint8), "L"))
-    return dict(badge=badge, counters=counters, scrim=scrim)
+    particles = G.Particles(hex_rgb(sb.get("particles_color")) if sb.get("particles_color") else HIGHLIGHT) \
+        if sb.get("particles") else None
+    return dict(badge=badge, counters=counters, scrim=scrim, particles=particles)
 
 
 def load_storyboard(path: Path, narration: str | None = None) -> dict:
