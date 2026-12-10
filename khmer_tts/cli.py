@@ -32,6 +32,9 @@ def _add_model_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--voice", required=True, help="voice name (see: python -m khmer_tts voices)")
     p.add_argument("--cfg", type=float, default=2.0, help="guidance strength (default 2.0)")
     p.add_argument("--steps", type=int, default=10, help="diffusion steps (default 10)")
+    p.add_argument("--style", help='v6 speaking style, e.g. "happy, smiling tone", "warm and friendly tone"')
+    p.add_argument("--clone", choices=["transcript", "clip"], default="transcript",
+                   help="v6: clone from clip + transcript (default) or from the clip alone")
 
 
 def cmd_voices(args) -> None:
@@ -70,7 +73,7 @@ def cmd_speak(args) -> None:
     voice = Voice.load(args.voice)
     out_dir = Path(args.out_dir) if args.out_dir else OUTPUTS_DIR / f"samples_{voice.name}"
     out_dir.mkdir(parents=True, exist_ok=True)
-    tts = VoxPocket(cfg=args.cfg, steps=args.steps)
+    tts = VoxPocket(cfg=args.cfg, steps=args.steps, style=args.style, clone=args.clone)
     for i, text in enumerate(args.text or DEFAULT_SENTENCES, 1):
         result = tts.generate(text, voice, seed=args.seed)
         out = out_dir / f"{args.prefix}_{i}.wav"
@@ -80,14 +83,15 @@ def cmd_speak(args) -> None:
 
 def cmd_read(args) -> None:
     from .article import read_article
-    from .synth import VoxPocket
+    from .synth import VoxPocket, tts_settings
 
     voice = Voice.load(args.voice)
     text_file = Path(args.text_file)
     out_dir = Path(args.out_dir) if args.out_dir else OUTPUTS_DIR / f"{text_file.stem}_{voice.name}"
-    report = read_article(lambda: VoxPocket(cfg=args.cfg, steps=args.steps), voice, text_file, out_dir,
+    report = read_article(lambda: VoxPocket(cfg=args.cfg, steps=args.steps, style=args.style, clone=args.clone),
+                          voice, text_file, out_dir,
                           tries=args.tries, short_pause=args.short_pause, long_pause=args.long_pause,
-                          reuse=not args.fresh)
+                          reuse=not args.fresh, settings=tts_settings(args.style, args.clone))
     print(f"Wrote {report.output}: {report.duration:.1f}s audio in {report.seconds_taken:.0f}s "
           f"({report.reused} unchanged lines reused); parts in {report.output.parent / 'parts'}/")
     if report.flagged_lines:

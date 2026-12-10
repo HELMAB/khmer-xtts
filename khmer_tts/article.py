@@ -13,7 +13,7 @@ import numpy as np
 import soundfile as sf
 
 from .lexicon import speakable, unknown_words
-from .synth import Result, VoxPocket
+from .synth import Result, VoxPocket, tts_settings
 from .voices import Voice
 
 # Normal reading is ~0.06 s per character; much faster usually means the model cut the line short.
@@ -38,13 +38,17 @@ def looks_complete(result: Result, line: str) -> bool:
     return result.duration >= MIN_SEC_PER_CHAR * len(line)
 
 
-def previous_parts(out_dir: Path, voice: Voice) -> dict[str, np.ndarray]:
+def previous_parts(out_dir: Path, voice: Voice, settings: dict | None = None) -> dict[str, np.ndarray]:
     """Audio of lines already read into out_dir by the same voice, keyed by line text (from lines.json)."""
     meta = out_dir / "lines.json"
     if not meta.exists():
         return {}
     info = json.loads(meta.read_text(encoding="utf-8"))
     if info.get("voice") != voice.name or info.get("reference") != voice.text:
+        return {}
+    # Runs before v6 have no settings and were v5 / transcript cloning / no style.
+    stored = {"model": "v5", "style": "", "clone": "transcript"} | {k: info[k] for k in ("model", "style", "clone") if k in info}
+    if stored != (settings or tts_settings()):
         return {}
     # Keyed by what the model was given, so a lexicon change regenerates the lines it affects.
     # (Older runs have no "spoken" list; their Latin lines were read as written.)
@@ -66,6 +70,7 @@ def read_article(
     short_pause: float = 0.25,
     long_pause: float = 0.6,
     reuse: bool = True,
+    settings: dict | None = None,
 ) -> ArticleReport:
     """Write out_dir/article.wav plus out_dir/parts/NN.wav (one per line, for re-doing single lines).
 
@@ -75,7 +80,8 @@ def read_article(
     lines = read_lines(text_file)
     parts_dir = out_dir / "parts"
     parts_dir.mkdir(parents=True, exist_ok=True)
-    old = previous_parts(out_dir, voice) if reuse else {}
+    settings = settings or tts_settings()
+    old = previous_parts(out_dir, voice, settings) if reuse else {}
     model = None
 
     def get_model() -> VoxPocket:
@@ -119,7 +125,7 @@ def read_article(
     output = out_dir / "article.wav"
     audio = np.concatenate(pieces)
     sf.write(output, audio, sr)
-    (out_dir / "lines.json").write_text(json.dumps({"voice": voice.name, "reference": voice.text, "lines": lines,
+    (out_dir / "lines.json").write_text(json.dumps({"voice": voice.name, **settings, "reference": voice.text, "lines": lines,
                                                     "spoken": [speakable(ln) for ln in lines],
                                                     "pauses": [short_pause, long_pause]},
                                                    ensure_ascii=False, indent=1), encoding="utf-8")

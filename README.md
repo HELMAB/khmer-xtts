@@ -11,7 +11,7 @@ TikTok / Reels / Shorts video.
 - **Read Khmer text aloud**: a sentence, or a whole article
 - **Make vertical videos** with captions, cards and sound effects
 
-Built on [VoxPocket](https://huggingface.co/muyleanging/VoxPocket-TTS-Khmer), a Khmer model based on VoxCPM 1.5.
+Built on [VoxPocket v6](https://huggingface.co/muyleanging/VoxPocket-v6) by Ing Muyleang, a Khmer model based on VoxCPM 1.5.
 
 ## Example
 
@@ -36,7 +36,9 @@ python3.12 -m venv .venv-voxpocket
 alias ktts='.venv-voxpocket/bin/python -m khmer_tts'
 ```
 
-The model (~2 GB) downloads on first use.
+The model (~2 GB) downloads on first use. VoxPocket v6 is free but gated: click **Get the model** on
+[its page](https://huggingface.co/muyleanging/VoxPocket-v6) (approved at once), then log in once with
+`.venv-voxpocket/bin/hf auth login`. To use the previous release instead, set `KHMER_TTS_MODEL=v5`.
 
 <details>
 <summary>Mac only: fix Khmer text in videos</summary>
