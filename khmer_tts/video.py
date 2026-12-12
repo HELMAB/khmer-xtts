@@ -1271,19 +1271,21 @@ def synth_sfx(kind: str, sr: int) -> np.ndarray:
 def mix_audio(narration: Path, sfx: list, total: float, out: Path, sfx_gain_db: float = -10,
               music: dict | None = None) -> None:
     voice, sr = sf.read(str(narration), dtype="float32")
-    mix = np.zeros(int(total * sr) + sr, dtype=np.float32)
+    # an original stereo recording (e.g. a song used as the "narration") keeps its two channels
+    mix = np.zeros((int(total * sr) + sr,) + voice.shape[1:], dtype=np.float32)
     voice = voice[: len(mix)]  # --seconds previews cut the narration short
     mix[: len(voice)] += voice
     if music:  # storyboard "music": {"synth": "ambient"} or {"file": ...}; see music.music_bed
         from .music import music_bed
-        mix += music_bed(music, voice, sr, len(mix), PROJECT_ROOT)
+        bed = music_bed(music, voice if voice.ndim == 1 else voice.mean(1), sr, len(mix), PROJECT_ROOT)
+        mix += bed if mix.ndim == 1 else bed[:, None]
     gain = 10 ** (sfx_gain_db / 20)
     cache: dict = {}
     for t, kind in sfx:
         s = cache.setdefault(kind, synth_sfx(kind, sr).astype(np.float32))
         i = int(t * sr)
         seg = s[: max(0, len(mix) - i)]
-        mix[i: i + len(seg)] += gain * seg
+        mix[i: i + len(seg)] += gain * (seg if mix.ndim == 1 else seg[:, None])
     mix = mix[: int(total * sr)]
     peak = np.abs(mix).max()
     if peak > 0.98:

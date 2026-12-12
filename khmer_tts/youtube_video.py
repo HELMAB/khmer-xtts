@@ -534,9 +534,11 @@ def prepare(sb: dict, root: Path, seconds: float | None = None) -> tuple[Path, i
         subs = sb.get("captions_sub") or [None] * len(sb["captions"])
         if len(subs) != len(sb["captions"]):
             raise SystemExit(f"captions_sub has {len(subs)} lines, captions has {len(sb['captions'])}")
-        captions = [(s, spans[i + 1][0] if i + 1 < len(spans) else narration_end,
+        # a caption stays up until the next line starts, but no longer than 1.5 s past its own span
+        # (TTS lines are followed within a second; a song's instrumental break gets no caption)
+        captions = [(s, min(spans[i + 1][0] if i + 1 < len(spans) else narration_end, e + 1.5),
                      caption_image(c, accent, subs[i], sb.get("sub_font")))
-                    for i, (c, (s, _)) in enumerate(zip(sb["captions"], spans))]
+                    for i, (c, (s, e)) in enumerate(zip(sb["captions"], spans))]
     _ST.update(scenes=scenes, backs={k: smoky(v) for k, v in images.items()}, mask=panel_mask(), scrim=scrim,
                lockup=lockup(sb["lockup"], accent), captions=captions, burn=sb.get("burn_captions", True), layout=layout,
                brand=sb.get("brand", "top"), pages=pages, visualizer=sb.get("visualizer", True),
