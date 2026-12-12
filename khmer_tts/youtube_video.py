@@ -9,6 +9,8 @@ Storyboard ("style": "youtube"; example videos/dog_barking_youtube.json):
     tts_text, narration, output, accent, music, lockup {name, tag}
     images     {key: file}
     captions   one per TTS line (burned in unless "burn_captions": false; an .srt is always written)
+    captions_sub  optional, one per caption: a smaller second line under it (e.g. the original Chinese lyric of a
+               translated song); "sub_font" = a font file for it (default Heiti SC, since Google Sans has no CJK)
     layout     "points" (default: kicker, title, numbered points, bottom captions, full-width visualizer),
                "paragraph" (the narration as running pages in the left column, unread lines gray, small visualizer) or
                "minimal" (left side empty, slim visualizer under the brand mark, one-line caption at the bottom)
@@ -332,8 +334,18 @@ def column(scene: dict, at, accent, ink) -> list[tuple[Image.Image, int, int, fl
     return els
 
 
-def caption_image(text: str, accent) -> Image.Image:
+SUB_FONT = "/System/Library/Fonts/STHeiti Medium.ttc"  # Heiti SC: macOS's CJK sans (Google Sans has no CJK)
+SUB_COLOR = (226, 220, 208)
+
+
+def caption_image(text: str, accent, sub: str | None = None, sub_font: str | None = None) -> Image.Image:
     t = text_image(text, 46, "Bold", TEXT, max_w=CAP_W, highlight=accent, line_gap=1.4)
+    if sub:  # second, smaller line under the caption (original-language lyric)
+        u = text_image(sub, 34, color=SUB_COLOR, max_w=CAP_W, line_gap=1.3, face=sub_font or SUB_FONT)
+        both = Image.new("RGBA", (max(t.width, u.width), t.height + u.height - 6), (0, 0, 0, 0))
+        both.alpha_composite(t, ((both.width - t.width) // 2, 0))
+        both.alpha_composite(u, ((both.width - u.width) // 2, t.height - 6))
+        t = both
     pad = 20
     out = Image.new("RGBA", (t.width + 2 * pad, t.height + 2 * pad), (0, 0, 0, 0))
     sh = Image.new("RGBA", t.size, (0, 0, 0, 0))
@@ -519,7 +531,11 @@ def prepare(sb: dict, root: Path, seconds: float | None = None) -> tuple[Path, i
         pages = build_pages(sb["captions"], spans, narration_end, {s["line"] for s in sb["scenes"]}, ends)
         captions = []
     else:
-        captions = [(s, spans[i + 1][0] if i + 1 < len(spans) else narration_end, caption_image(c, accent))
+        subs = sb.get("captions_sub") or [None] * len(sb["captions"])
+        if len(subs) != len(sb["captions"]):
+            raise SystemExit(f"captions_sub has {len(subs)} lines, captions has {len(sb['captions'])}")
+        captions = [(s, spans[i + 1][0] if i + 1 < len(spans) else narration_end,
+                     caption_image(c, accent, subs[i], sb.get("sub_font")))
                     for i, (c, (s, _)) in enumerate(zip(sb["captions"], spans))]
     _ST.update(scenes=scenes, backs={k: smoky(v) for k, v in images.items()}, mask=panel_mask(), scrim=scrim,
                lockup=lockup(sb["lockup"], accent), captions=captions, burn=sb.get("burn_captions", True), layout=layout,
@@ -530,14 +546,16 @@ def prepare(sb: dict, root: Path, seconds: float | None = None) -> tuple[Path, i
 
 def write_srt(sb: dict, spans, narration_end: float, path: Path) -> None:
     rows = []
-    for i, (c, (s, e)) in enumerate(zip(sb["captions"], spans), 1):
+    subs = sb.get("captions_sub") or [None] * len(sb["captions"])
+    for i, (c, sub, (s, e)) in enumerate(zip(sb["captions"], subs, spans), 1):
         end = min(spans[i][0] if i < len(spans) else narration_end, e + 0.6)
-        rows.append(f"{i}\n{srt_time(s)} --> {srt_time(end)}\n{c}\n")
+        rows.append(f"{i}\n{srt_time(s)} --> {srt_time(end)}\n{c}\n" + (f"{sub}\n" if sub else ""))
     path.write_text("\n".join(rows), encoding="utf-8")
 
 
 def render(storyboard_path: Path, out: Path | None = None, workers: int | None = None, seconds: float | None = None,
-           narration: str | None = None):
+           narration: str | None = None, start: float = 0.0):
+    """start/seconds: render only that window (seconds = END time on the full timeline), e.g. one highlight."""
     root = PROJECT_ROOT
     sb = load_storyboard(storyboard_path, narration)
     out = out or root / sb["output"]
@@ -548,17 +566,20 @@ def render(storyboard_path: Path, out: Path | None = None, workers: int | None =
     mixed, sr = sf.read(str(audio), dtype="float32")
     n_frames = int(total * FPS)
     _ST["levels"] = analyse(mixed if mixed.ndim == 1 else mixed.mean(1), sr, n_frames)
-    write_srt(sb, spans, narration_end, out.with_suffix(".srt"))
+    if not start:
+        write_srt(sb, spans, narration_end, out.with_suffix(".srt"))
+    first = int(start * FPS)
     ff = subprocess.Popen(
         ["ffmpeg", "-y", "-loglevel", "error",
-         "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-i", str(audio),
+         "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+         "-ss", f"{first / FPS:.3f}", "-i", str(audio),
          "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p", "-profile:v", "high",
          "-af", LOUDNORM, "-ar", "48000", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(out)],
         stdin=subprocess.PIPE,
     )
     ctx = mp.get_context("fork")
     with ctx.Pool(workers or default_workers(1.2)) as pool:
-        for i, frame in enumerate(pool.imap(render_frame, range(n_frames), chunksize=8)):
+        for i, frame in enumerate(pool.imap(render_frame, range(first, n_frames), chunksize=8), first):
             ff.stdin.write(frame)
             if i % (FPS * 30) == 0:
                 print(f"  frame {i}/{n_frames} ({i / FPS:.0f}s)", flush=True)

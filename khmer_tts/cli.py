@@ -134,7 +134,8 @@ def cmd_video(args) -> None:
             print(out)
         return
     out, total, n_sfx = render(sb, Path(args.output) if args.output else None, workers=args.workers,
-                               seconds=args.seconds, narration=args.narration)
+                               seconds=args.seconds, narration=args.narration,
+                               **({"start": args.start} if args.start else {}))
     print(f"Wrote {out}: {total:.1f}s, {n_sfx} sound effects")
 
 
@@ -251,6 +252,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-o", "--output", help="default: the storyboard's output path")
     p.add_argument("--still", type=float, nargs="+", metavar="SEC", help="only render frames at these times (PNG)")
     p.add_argument("--seconds", type=float, help="render only the first N seconds (quick preview)")
+    p.add_argument("--start", type=float, default=0.0,
+                   help="youtube style: start the render here (with --seconds as the end time) to cut one highlight")
     p.add_argument("--narration", help="use another `read` output folder instead of the storyboard's (e.g. another voice)")
     p.add_argument("--workers", type=int, help="render processes (default: by CPU count and free memory)")
     p.set_defaults(func=cmd_video)

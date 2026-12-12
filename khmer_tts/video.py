@@ -254,6 +254,15 @@ class Scene:
 
 def line_timings(storyboard: dict, root: Path) -> tuple[list[tuple[float, float]], float]:
     lines = read_lines(root / storyboard["tts_text"])
+    # an original recording (not TTS) carries its own forced-aligned times: {"spans": [[start, end], ...], "end": s}
+    aligned = root / storyboard["narration"] / "timings.json"
+    if aligned.exists():
+        data = json.loads(aligned.read_text(encoding="utf-8"))
+        spans = [tuple(s) for s in data["spans"]]
+        if not len(spans) == len(lines) == len(storyboard["captions"]):
+            raise SystemExit(f"timings.json has {len(spans)} spans for {len(lines)} lines / "
+                             f"{len(storyboard['captions'])} captions; they must match 1:1")
+        return spans, data["end"]
     parts = root / storyboard["narration"] / "parts"
     # the pauses `read` put between lines (read --short-pause/--long-pause), recorded in lines.json
     meta = root / storyboard["narration"] / "lines.json"
@@ -1359,7 +1368,7 @@ def load_storyboard(path: Path, narration: str | None = None) -> dict:
 
 
 def render(storyboard_path: Path, out: Path | None = None, workers: int | None = None, seconds: float | None = None,
-           narration: str | None = None):
+           narration: str | None = None, start: float = 0.0):
     root = PROJECT_ROOT
     sb = load_storyboard(storyboard_path, narration)
     if sb.get("style") == "news":
@@ -1370,7 +1379,7 @@ def render(storyboard_path: Path, out: Path | None = None, workers: int | None =
         return render_story(storyboard_path, out, workers, seconds)
     if sb.get("style") == "youtube":
         from .youtube_video import render as render_youtube
-        return render_youtube(storyboard_path, out, workers, seconds, narration)
+        return render_youtube(storyboard_path, out, workers, seconds, narration, start=start)
     if sb.get("style") == "edu":
         from .edu_video import render as render_edu
         return render_edu(storyboard_path, out, workers, seconds, narration)
