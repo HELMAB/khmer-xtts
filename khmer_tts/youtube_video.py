@@ -23,9 +23,21 @@ Storyboard ("style": "youtube"; example videos/dog_barking_youtube.json):
                above the caption, the user's mark-up of the 3646 cut)
     scenes     {"type": "headline" | "quote", "line", ... as in the explainer, plus
                 "shot": {"image": key, "from": [x, y, zoom], "to": [x, y, zoom]}   (cover crop, image pixels)
+                    add "fit": true to show the photo at full height in its own shape (no side crop) over a blurred
+                    copy of itself filling the frame, or "fit": 0.75 for a smaller framed photo (rounded corners,
+                    that share of the frame height; "fit_y" sets its top; "blur_dim" the blur's brightness, default 0.85;
+                    "shadow": true adds a drop shadow, off by default)
+                    with the blur all around it; the camera
+                    still zooms/pans inside the photo
                     or  {"image": key, "card": true}                               (whole image as a card)}
+    side_shade "panel": "full" landscape "points" only: darkness (0-255, default 190) of the fade from the left
+               edge that keeps the text column readable over the photo
+    fade       "panel": "full": [top, span] of the dark fade at the bottom (default by aspect)
     tail       seconds after the narration (default 4)
     visualizer false hides the audio visualizer (default true; the Laravel course asked for none from lesson 6)
+               "points" layout: {"width", "height", "y", "color", "gamma"} draws a compact mirrored visualizer centred under the
+               caption instead of the full-width strip (defaults 520 x 48 at CAPTION_CY + 42, accent colour; gamma 2.4 keeps loud speech from
+               filling every bar)
 """
 from __future__ import annotations
 
@@ -49,7 +61,7 @@ PANEL_X = 700                     # image panel: x PANEL_X..W, full height
 PANEL_W = W - PANEL_X
 FEATHER = 460                     # px over which the panel's left edge dissolves
 COL_X, COL_W = 110, 780           # text column
-KICKER_Y = 210
+KICKER_Y, TOP_LOCKUP_Y = 210, 70  # text column top, brand mark top (per aspect below)
 CAPTION_CY = 975
 VIS_BASE, VIS_H, VIS_BARS = 1074, 64, 96
 ANIM, XFADE = 0.8, 1.2            # element entrance, scene cross-fade (seconds)
@@ -70,9 +82,9 @@ BOTTOM_LOCKUP_Y, BOTTOM_VIS_Y = 760, 840
 CAP_W = 1500                      # caption wrap width
 # "aspect": "vertical" (TikTok): its caption block covers y > ~1620 and its button rail x > ~905 (y 900-1610), so
 # the brand mark, visualizer and a narrower caption stack up between y ~1230 and ~1560, centred
-LANDSCAPE = dict(W=1920, H=1080, CAPTION_CY=975, BOTTOM_LOCKUP_Y=760, BOTTOM_VIS_Y=840, CAP_W=1500)
-VERTICAL = dict(W=1080, H=1920, CAPTION_CY=1475, BOTTOM_LOCKUP_Y=1230, BOTTOM_VIS_Y=1310, CAP_W=760)
-FEED = dict(W=1080, H=1350, CAPTION_CY=1215, BOTTOM_LOCKUP_Y=1000, BOTTOM_VIS_Y=1080, CAP_W=900)
+LANDSCAPE = dict(W=1920, H=1080, KICKER_Y=210, TOP_LOCKUP_Y=70, CAPTION_CY=975, BOTTOM_LOCKUP_Y=760, BOTTOM_VIS_Y=840, CAP_W=1500)
+VERTICAL = dict(W=1080, H=1920, KICKER_Y=360, TOP_LOCKUP_Y=260, CAPTION_CY=1475, BOTTOM_LOCKUP_Y=1230, BOTTOM_VIS_Y=1310, CAP_W=760)
+FEED = dict(W=1080, H=1350, KICKER_Y=210, TOP_LOCKUP_Y=70, CAPTION_CY=1215, BOTTOM_LOCKUP_Y=1000, BOTTOM_VIS_Y=1080, CAP_W=900)
 BOX_BARS = 46
 MUTED = (175, 178, 188)
 LOUDNORM = "loudnorm=I=-14:TP=-1.5:LRA=11"
@@ -125,6 +137,32 @@ class Shot:
             self.cardimg = sh
             return
         self.aspect = self.pw / H
+        self.fit = spec.get("fit", False)
+        if self.fit:  # the photo in its own shape (no side crop) over a blurred copy of itself filling the frame
+            f = 1.0 if self.fit is True else float(self.fit)  # photo height as a share of the frame height
+            self.bh = round(H * f)
+            self.bw = min(self.pw - (0 if f >= 1 else 120), round(self.bh * src.width / src.height))
+            self.bh = min(self.bh, round(self.bw * src.height / src.width))
+            self.aspect = self.bw / self.bh
+            self.bx = (self.pw - self.bw) // 2
+            self.by = spec.get("fit_y", (H - self.bh) // 2)
+            s = max(self.pw / src.width, H / src.height) * 1.08
+            bg = src.resize((round(src.width * s), round(src.height * s)), Image.LANCZOS)
+            bg = bg.crop(((bg.width - self.pw) // 2, (bg.height - H) // 2, (bg.width - self.pw) // 2 + self.pw,
+                          (bg.height - H) // 2 + H))
+            bg = bg.resize((self.pw // 6, H // 6), Image.BILINEAR).filter(ImageFilter.GaussianBlur(7))
+            bg = bg.resize((self.pw, H), Image.BICUBIC)
+            dim = spec.get("blur_dim", 0.85)
+            self.blur = Image.eval(bg, lambda v: int(v * dim)).convert("RGBA")
+            if spec.get("shadow"):  # off by default: the user asked for no shadow round the photo
+                sh = Image.new("RGBA", (self.pw, H), (0, 0, 0, 0))
+                ImageDraw.Draw(sh).rounded_rectangle((self.bx - 10, self.by + 6, self.bx + self.bw + 10,
+                                                      self.by + self.bh + 26), 28, fill=(0, 0, 0, 150))
+                self.blur.alpha_composite(sh.filter(ImageFilter.GaussianBlur(30)))
+            self.round = None
+            if f < 1:  # a framed photo: rounded corners
+                self.round = Image.new("L", (self.bw, self.bh), 0)
+                ImageDraw.Draw(self.round).rounded_rectangle((0, 0, self.bw - 1, self.bh - 1), 24, fill=255)
         # pre-upscale so the closest zoom still has ~H source pixels of height
         k = max(1.0, H * MAX_ZOOM / src.height)
         self.src = src.resize((round(src.width * k), round(src.height * k)), Image.LANCZOS)
@@ -152,6 +190,11 @@ class Shot:
             out.alpha_composite(c, ((self.pw - c.width) // 2 + (60 if self.px else 0), (H - c.height) // 2 - 70))
             return out
         x0, y0, vw, vh = self.view(t)
+        if self.fit:
+            out = self.blur.copy()
+            out.paste(self.src.resize((self.bw, self.bh), Image.BILINEAR, box=(x0, y0, x0 + vw, y0 + vh)),
+                      (self.bx, self.by), self.round)
+            return out
         return self.src.resize((self.pw, H), Image.BILINEAR, box=(x0, y0, x0 + vw, y0 + vh)).convert("RGBA")
 
 
@@ -437,7 +480,7 @@ def render_frame(n: int) -> bytes:
         frame = Image.blend(frame, scene_frame(nxt, max(t, scenes[nxt]["t0"])), a)
     bottom = st["layout"] == "minimal" and st["brand"] == "bottom"
     lk_x = W // 2 - st["lockup"].width // 2 if bottom else COL_X
-    frame.alpha_composite(st["lockup"], (lk_x, BOTTOM_LOCKUP_Y if bottom else 70))
+    frame.alpha_composite(st["lockup"], (lk_x, BOTTOM_LOCKUP_Y if bottom else TOP_LOCKUP_Y))
     if st["layout"] == "paragraph":
         for pi, pg in enumerate(st["pages"]):
             if pg["t0"] - 0.01 <= t < pg["t1"]:
@@ -465,6 +508,12 @@ def render_frame(n: int) -> bytes:
             x, y = lk_x, BOTTOM_VIS_Y
         draw_box_visualizer(frame, st["levels"][min(n, len(st["levels"]) - 1)], st["accent"],
                             (x, y, w or st["lockup"].width, h))
+    elif st["layout"] == "points" and isinstance(st["visualizer"], dict):  # compact, centred under the caption
+        v = st["visualizer"]
+        w, h = v.get("width", 520), v.get("height", 48)
+        col = hex_rgb(v["color"]) if v.get("color") else st["accent"]
+        lv = st["levels"][min(n, len(st["levels"]) - 1)] ** v.get("gamma", 2.4)  # speech saturates the bands: spread it
+        draw_box_visualizer(frame, lv, col, (W // 2 - w // 2, v.get("y", CAPTION_CY + 42), w, h))
     elif st["layout"] == "points":
         draw_visualizer(frame, st["levels"][min(n, len(st["levels"]) - 1)], st["accent"])
     fade = min(1.0, (st["total"] - t) / 1.5)  # fade to black at the end
@@ -507,12 +556,18 @@ def prepare(sb: dict, root: Path, seconds: float | None = None) -> tuple[Path, i
                                     0 if sb.get("panel") == "full" else PANEL_X)})
     if sb.get("panel") == "full":  # no dark side: a taller, deeper fade carries the brand mark and the caption
         top, span = (1000, 520) if vertical else (700, 420) if aspect == "feed" else (560, 420)
+        top, span = sb.get("fade", [top, span])  # where the bottom fade starts and how far it runs
         ramp = np.clip((np.arange(H, dtype=np.float32) - top) / span, 0, 1) ** 1.2 * 235
     else:
         ramp = np.clip((np.arange(H, dtype=np.float32) - (900 if layout == "paragraph" else 820)) / 260, 0, 1) ** 1.4 \
             * (120 if layout == "paragraph" else 215)
+    alpha = np.repeat(ramp[:, None], W, 1)
+    if sb.get("panel") == "full" and aspect == "landscape" and layout == "points":
+        # the text column sits on the photo: a soft dark fade from the left keeps kicker/title/points readable
+        side = np.clip((1250 - np.arange(W, dtype=np.float32)) / 1250, 0, 1) ** 1.3 * sb.get("side_shade", 190)
+        alpha = np.maximum(alpha, side[None, :])
     scrim = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    scrim.putalpha(Image.fromarray(np.repeat(ramp[:, None], W, 1).astype(np.uint8), "L"))
+    scrim.putalpha(Image.fromarray(alpha.astype(np.uint8), "L"))
     pages = []
     if layout == "paragraph":
         ends = [line.endswith(("។", "?", "!", "៕")) for line in read_lines(root / sb["tts_text"])]
