@@ -479,7 +479,8 @@ def render_frame(n: int) -> bytes:
                             (x, y, w or st["lockup"].width, h))
     elif st["layout"] == "points":
         draw_visualizer(frame, st["levels"][min(n, len(st["levels"]) - 1)], st["accent"])
-    fade = min(1.0, (st["total"] - t) / 1.5)  # fade to black at the end
+    # fade to black at the end ("end_fade": 0 for parts joined to the next with a cross-dissolve)
+    fade = min(1.0, (st["total"] - t) / st["end_fade"]) if st["end_fade"] else 1.0
     if fade < 1:
         frame = Image.blend(Image.new("RGBA", (W, H), (0, 0, 0, 255)), frame, max(0.0, fade))
     return frame.convert("RGB").tobytes()
@@ -542,7 +543,7 @@ def prepare(sb: dict, root: Path, seconds: float | None = None) -> tuple[Path, i
     _ST.update(scenes=scenes, backs={k: smoky(v) for k, v in images.items()}, mask=panel_mask(), scrim=scrim,
                lockup=lockup(sb["lockup"], accent), captions=captions, burn=sb.get("burn_captions", True), layout=layout,
                brand=sb.get("brand", "top"), pages=pages, visualizer=sb.get("visualizer", True),
-               accent=accent, total=total)
+               accent=accent, total=total, end_fade=sb.get("end_fade", 1.5))
     return total, spans, narration_end
 
 

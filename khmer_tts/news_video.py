@@ -46,6 +46,7 @@ DEFAULT_THEME = {"primary": "#CE1C26", "base": "#091128", "highlight": "#FFD246"
 SITE_THEMES = {
     "thmeythmey.com": {"primary": "#025A9E", "tag": "#E60000", "highlight": "#08A8E8"},  # logo blue, red, light blue
     "freshnews.com.kh": {"primary": "#21428B", "tag": "#DC2626", "base": "#022059", "highlight": "#7FA7FF"},  # logo blue, red, navy page
+    "kohsantepheapdaily.com.kh": {"primary": "#15496C", "tag": "#FCB713", "highlight": "#FCB713"},  # navy + gold (single-app.css)
     "rfi.fr": {"primary": "#E2001A", "base": "#0E1013", "highlight": "#FF5A6A"},  # RFI red on its near-black logo ink
 }
 PRIMARY = TAG = ON_PRIMARY = ON_TAG = BASE = CHIP = HIGHLIGHT = None  # set by apply_theme()

@@ -364,3 +364,10 @@ jQuery	ជេឃ្វើរី
 KB	ឃីឡូបៃ
 Share buttons	ស៊ែរ ប៊ូតុង
 WordPress dot org	វើរ ប្រេស ដត អរ
+KHQR	ខេអេចឃ្យូអា
+QR	ឃ្យូអា
+Enter	អិនធឺ
+SKU	អេសខេយូ
+T	ធី
+POS	ភីអូអេស
+FPCS	អេហ្វភីស៊ីអេស
