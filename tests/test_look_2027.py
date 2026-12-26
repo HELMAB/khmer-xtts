@@ -92,6 +92,14 @@ def test_the_picture_changes_every_few_seconds():
     assert all(a.view != b.view for a, b in zip(photos, photos[1:]))
 
 
+def test_a_scene_with_its_own_shots_starts_at_the_first_one():
+    own = [{"image": "b.jpg", "from": [k, 0, 1], "to": [k, 0, 1]} for k in range(2)]
+    segs = news([{"line": 1}, {"line": 4, "shots": own}, {"line": 10}], 14)
+    assert [s.view for s in segs if s.scene == 1 and s.kind == "photo"][:3] == [own[0], own[1], own[0]]
+    shared = [s.view for s in segs if s.kind == "photo" and s.scene != 1]
+    assert shared[:3] == VIEWS  # the shared framings go on where they stopped
+
+
 def test_facts_close_together_share_a_card_and_others_get_their_own():
     segs = news([{"line": 1, "facts": [["៥ ករណី", 3], ["ឡាន ៧", 4], ["ឡាន ៨", 9]]}], 12)
     found = [[f.number for f, _ in s.facts] for s in segs if s.kind == "card"]

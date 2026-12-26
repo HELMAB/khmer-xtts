@@ -17,6 +17,7 @@ Not used in this look: subtitle, date, ticker, ticker_label, intro_image, number
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -90,15 +91,16 @@ def plan(sb: dict, spans: list, narration_end: float, views: list[dict]) -> list
     at = lambda line: start[line - 1]  # noqa: E731
     outro_line = sb.get("outro", {}).get("line") or len(spans) + 1
     segs: list[Seg] = []
-    used = 0
+    used: Counter = Counter()  # framings shown so far: by each scene that has its own, and by the others together
 
-    def next_view(own: list[dict] | None) -> dict:
-        nonlocal used
-        used += 1
-        return (own or views)[(used - 1) % len(own or views)]
+    def next_view(sc: dict, key: int | None = None) -> dict:
+        own = sc.get("shots")
+        choice, key = (own, key) if own else (views, None)
+        used[key] += 1
+        return choice[(used[key] - 1) % len(choice)]
 
     if hook := sb.get("hook"):
-        segs.append(Seg("hook", 0.0, 0.0, view=hook.get("shot") or next_view(None)))
+        segs.append(Seg("hook", 0.0, 0.0, view=hook.get("shot") or next_view({})))
     elif sb["scenes"][0]["line"] != 1:
         raise SystemExit("the first scene must start at line 1 (or add a hook, which is line 1)")
     for i, sc in enumerate(sb["scenes"]):
@@ -111,7 +113,7 @@ def plan(sb: dict, spans: list, narration_end: float, views: list[dict]) -> list
                 line, photo = run[-1][1] + 1, None
                 continue
             if photo is None or at(line) - photo.t0 >= CUT:
-                photo = Seg("photo", at(line), 0.0, i, view=next_view(sc.get("shots")))
+                photo = Seg("photo", at(line), 0.0, i, view=next_view(sc, i))
                 segs.append(photo)
             line += 1
     t_outro = at(outro_line)
