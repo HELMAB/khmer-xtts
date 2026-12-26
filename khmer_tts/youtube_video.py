@@ -28,6 +28,17 @@ Storyboard ("style": "youtube"; example videos/dog_barking_youtube.json):
                     or  {"image": key, "card": true}                               (whole image as a card)}
     tail       seconds after the narration (default 4)
     visualizer false hides the audio visualizer (default true; the Laravel course asked for none from lesson 6)
+    disclosure a small label top-right for the whole video, e.g. "សំឡេង AI"
+
+"look": "2027" (with "layout": "minimal", "panel": "full", "brand": "bottom") opens on a hook and marks the way through:
+    captions   larger, at most two lines, starting at a fixed height; *marked* words in the accent colour (without marks,
+               the numbers); see cards.py
+    scenes     may also have
+                 "card"     {"lines": ["អ្នកណា", "*ចាស់ជាងគេ?*"], "label", "sub", "chip"}: big text instead of the brand mark,
+                            visualizer and caption (see cards.title_card). On the first scene it is the hook, there from the
+                            first frame and spoken as TTS line 1; later it is a lesson or takeaway over the blurred picture.
+                            "caption": true in the card keeps the spoken line on screen as well
+                 "counter"  "១ / ២" or "ដំរី ១ / ៣": which point this is, or who is speaking (top-left)
 """
 from __future__ import annotations
 
@@ -41,8 +52,9 @@ import numpy as np
 import soundfile as sf
 from PIL import Image, ImageDraw, ImageFilter
 
-from .video import (LATIN, TEXT, default_workers, font, hex_rgb, line_timings, load_storyboard, mix_audio,
+from .video import (LATIN, RAIL_X, SAFE_TOP, TEXT, default_workers, font, font_file, hex_rgb, line_timings, load_storyboard, mix_audio,
                     output_path, text_image, with_alpha, wrap)
+from . import cards
 from .article import read_lines
 from .voices import PROJECT_ROOT
 
@@ -75,6 +87,17 @@ CAP_W = 1500                      # caption wrap width
 LANDSCAPE = dict(W=1920, H=1080, CAPTION_CY=975, BOTTOM_LOCKUP_Y=760, BOTTOM_VIS_Y=840, CAP_W=1500)
 VERTICAL = dict(W=1080, H=1920, CAPTION_CY=1475, BOTTOM_LOCKUP_Y=1230, BOTTOM_VIS_Y=1310, CAP_W=760)
 FEED = dict(W=1080, H=1350, CAPTION_CY=1215, BOTTOM_LOCKUP_Y=1000, BOTTOM_VIS_Y=1080, CAP_W=900)
+# "look": "2027": the block starts higher to make room for larger captions, which hang from CAPTION_TOP.
+# SAFE = (left, top, right, bottom) for title cards, counter and disclosure
+LOOK_2027 = {
+    "landscape": dict(BOTTOM_LOCKUP_Y=735, BOTTOM_VIS_Y=800, CAPTION_TOP=865, SAFE=(110, 60, 1810, 1010)),
+    "vertical": dict(BOTTOM_LOCKUP_Y=1205, BOTTOM_VIS_Y=1275, CAPTION_TOP=1345, CAP_W=780, SAFE=(100, SAFE_TOP, RAIL_X, 1560)),
+    "feed": dict(BOTTOM_LOCKUP_Y=915, BOTTOM_VIS_Y=980, CAPTION_TOP=1045, SAFE=(90, 60, 990, 1290)),
+}
+CLASSIC = dict(CAPTION_TOP=None, SAFE=(110, 60, 1810, 1010))
+CAPTION_TOP, SAFE = None, CLASSIC["SAFE"]
+CARD_W = 1150                     # title cards don't run wider than this on a landscape frame
+CAPTION_2027 = 60                 # caption size
 BOX_BARS = 46
 MUTED = (175, 178, 188)
 LOUDNORM = "loudnorm=I=-14:TP=-1.5:LRA=11"
@@ -108,12 +131,30 @@ def smoky(img: Image.Image) -> Image.Image:
     return Image.fromarray(np.clip(a + 6, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
 
 
-class Shot:
-    """t -> the right-hand panel image (PANEL_W x H) for one scene."""
+_ENLARGED: dict = {}  # id(image), height -> (image, enlarged copy, factor); holding the image keeps its id its own
 
-    def __init__(self, spec: dict, img: Image.Image, t0: float, t1: float, px: int = PANEL_X):
+
+def enlarged(img: Image.Image, h: int, sharpen: bool = False) -> tuple[Image.Image, float]:
+    """`img` big enough that the closest zoom still has ~h source pixels of height; shared by all shots of a picture."""
+    key = (id(img), h, sharpen)
+    if key not in _ENLARGED:
+        src = img.convert("RGB")
+        k = max(1.0, h * MAX_ZOOM / src.height)
+        big = src.resize((round(src.width * k), round(src.height * k)), Image.LANCZOS)
+        if sharpen:  # small press photos: firmer edges after the enlargement
+            big = big.filter(ImageFilter.UnsharpMask(4, 60, 2))
+        _ENLARGED[key] = (img, big, k)
+    return _ENLARGED[key][1:]
+
+
+class Shot:
+    """t -> the right-hand panel image (PANEL_W x H) for one scene. `size`: another frame than this style's (W, H)."""
+
+    def __init__(self, spec: dict, img: Image.Image, t0: float, t1: float, px: int = PANEL_X,
+                 size: tuple[int, int] | None = None, sharpen: bool = False):
+        frame_w, self.h = size or (W, H)
         self.t0, self.t1, self.card = t0, t1, spec.get("card", False)
-        self.px, self.pw = px, W - px  # px = 0: the shot fills the frame ("panel": "full")
+        self.px, self.pw = px, frame_w - px  # px = 0: the shot fills the frame ("panel": "full")
         src = img.convert("RGB")
         if self.card:  # whole image as a card on a blurred panel, slowly breathing in
             self.back = smoky(src).crop((px, 0, W, H))
@@ -126,11 +167,8 @@ class Shot:
             sh.alpha_composite(card, (60, 60))
             self.cardimg = sh
             return
-        self.aspect = self.pw / H
-        # pre-upscale so the closest zoom still has ~H source pixels of height
-        k = max(1.0, H * MAX_ZOOM / src.height)
-        self.src = src.resize((round(src.width * k), round(src.height * k)), Image.LANCZOS)
-        self.k = k
+        self.aspect = self.pw / self.h
+        self.src, self.k = enlarged(img, self.h, sharpen)
         self.a, self.b = spec.get("from", [src.width / 2, src.height / 2, 1.0]), spec.get("to") or spec.get("from")
 
     def view(self, t: float):
@@ -154,7 +192,7 @@ class Shot:
             out.alpha_composite(c, ((self.pw - c.width) // 2 + (60 if self.px else 0), (H - c.height) // 2 - 70))
             return out
         x0, y0, vw, vh = self.view(t)
-        return self.src.resize((self.pw, H), Image.BILINEAR, box=(x0, y0, x0 + vw, y0 + vh)).convert("RGBA")
+        return self.src.resize((self.pw, self.h), Image.BILINEAR, box=(x0, y0, x0 + vw, y0 + vh)).convert("RGBA")
 
 
 # ---------------------------------------------------------------- text column
@@ -338,13 +376,20 @@ SUB_FONT = "/System/Library/Fonts/STHeiti Medium.ttc"  # Heiti SC: macOS's CJK s
 SUB_COLOR = (226, 220, 208)
 
 
-def caption_image(text: str, accent, sub: str | None = None, sub_font: str | None = None) -> Image.Image:
-    t = text_image(text, 46, "Bold", TEXT, max_w=CAP_W, highlight=accent, line_gap=1.4)
+def caption_image(text: str, accent, sub: str | None = None, sub_font: str | None = None, large: bool = False,
+                  align: str = "center") -> Image.Image:
+    if large:  # "look": "2027"
+        t = cards.caption(text, accent, CAP_W, CAPTION_2027, align)
+    else:
+        t = text_image(text, 46, "Bold", TEXT, max_w=CAP_W, highlight=accent, line_gap=1.4)
     if sub:  # second, smaller line under the caption (original-language lyric)
-        u = text_image(sub, 34, color=SUB_COLOR, max_w=CAP_W, line_gap=1.3, face=sub_font or SUB_FONT)
+        size = 34
+        while large and size > 28 and font_file(sub_font or SUB_FONT, size).getlength(sub) > CAP_W - 8:
+            size -= 1  # a slightly smaller translation rather than a second line of it
+        u = text_image(sub, size, color=SUB_COLOR, max_w=CAP_W, line_gap=1.3, face=sub_font or SUB_FONT)
         both = Image.new("RGBA", (max(t.width, u.width), t.height + u.height - 6), (0, 0, 0, 0))
-        both.alpha_composite(t, ((both.width - t.width) // 2, 0))
-        both.alpha_composite(u, ((both.width - u.width) // 2, t.height - 6))
+        both.alpha_composite(t, ((both.width - t.width) // 2 if align == "center" else 0, 0))
+        both.alpha_composite(u, ((both.width - u.width) // 2 if align == "center" else 0, t.height - 6))
         t = both
     pad = 20
     out = Image.new("RGBA", (t.width + 2 * pad, t.height + 2 * pad), (0, 0, 0, 0))
@@ -427,14 +472,27 @@ def scene_frame(i: int, t: float) -> Image.Image:
     if sc["shot"].px:
         frame.paste(panel.convert("RGB"), (PANEL_X, 0), st["mask"])
     else:  # "panel": "full"
+        if sc.get("blur"):
+            small = panel.resize((W // 4, H // 4), Image.BILINEAR).filter(ImageFilter.GaussianBlur(sc["blur"]))
+            panel = small.resize((W, H), Image.BICUBIC)
         frame.paste(panel.convert("RGB"), (0, 0))
-    frame.alpha_composite(st["scrim"])
+    frame.alpha_composite(sc.get("scrim") or st["scrim"])
     for img, x, y, t_in in sc["els"]:
         if t < t_in:
             continue
         p = ease((t - t_in) / ANIM)
         frame.alpha_composite(with_alpha(img, p), (x, y + int(18 * (1 - p))))
     return frame
+
+
+def chrome_alpha(scenes: list[dict], t: float) -> float:
+    """How visible the brand mark, visualizer and captions are: they make way for a title card."""
+    i = max((k for k, sc in enumerate(scenes) if sc["t0"] <= t + 1e-6), default=0)
+    a = 0.0 if scenes[i].get("title_card") else 1.0
+    if i + 1 < len(scenes) and t > scenes[i + 1]["t0"] - XFADE:
+        b = 0.0 if scenes[i + 1].get("title_card") else 1.0
+        a += (b - a) * ease((t - (scenes[i + 1]["t0"] - XFADE)) / XFADE)
+    return a
 
 
 def render_frame(n: int) -> bytes:
@@ -449,7 +507,9 @@ def render_frame(n: int) -> bytes:
         frame = Image.blend(frame, scene_frame(nxt, max(t, scenes[nxt]["t0"])), a)
     bottom = st["layout"] == "minimal" and st["brand"] == "bottom"
     lk_x = W // 2 - st["lockup"].width // 2 if bottom else COL_X
-    frame.alpha_composite(st["lockup"], (lk_x, BOTTOM_LOCKUP_Y if bottom else 70))
+    chrome = chrome_alpha(scenes, t)
+    if chrome > 0:
+        frame.alpha_composite(with_alpha(st["lockup"], chrome), (lk_x, BOTTOM_LOCKUP_Y if bottom else 70))
     if st["layout"] == "paragraph":
         for pi, pg in enumerate(st["pages"]):
             if pg["t0"] - 0.01 <= t < pg["t1"]:
@@ -464,26 +524,62 @@ def render_frame(n: int) -> bytes:
         if st["visualizer"]:
             draw_box_visualizer(frame, st["levels"][min(n, len(st["levels"]) - 1)], st["accent"])
     elif st["burn"]:  # one-line caption centred at the bottom ("points" and "minimal")
-        for start, end, img in st["captions"]:
+        for start, end, img, left in st["captions"]:
             if start <= t < end:
                 a = ease((t - start) / 0.25)
-                frame.alpha_composite(with_alpha(img, a), (W // 2 - img.width // 2, CAPTION_CY - img.height // 2))
+                y = CAPTION_CY - img.height // 2 if CAPTION_TOP is None else CAPTION_TOP - 20  # 20: the shadow's room
+                frame.alpha_composite(with_alpha(img, a), (SAFE[0] - 20 if left else W // 2 - img.width // 2, y))
                 break
-    if not st["visualizer"]:
+    if not st["visualizer"] or chrome <= 0:
         pass
     elif st["layout"] == "minimal":
         x, y, w, h = TOP_VIS
         if bottom:
             x, y = lk_x, BOTTOM_VIS_Y
+        under = frame.copy() if chrome < 1 else None
         draw_box_visualizer(frame, st["levels"][min(n, len(st["levels"]) - 1)], st["accent"],
                             (x, y, w or st["lockup"].width, h))
+        if under is not None:
+            frame = Image.blend(under, frame, chrome)
     elif st["layout"] == "points":
         draw_visualizer(frame, st["levels"][min(n, len(st["levels"]) - 1)], st["accent"])
+    for t0, t1, img in st["counters"]:
+        if t0 <= t < t1:
+            a = min(ease((t - t0) / 0.3), ease((t1 - t) / 0.3))
+            frame.alpha_composite(with_alpha(img, a), (SAFE[0], SAFE[1]))
+    if st["disclosure"] is not None:
+        frame.alpha_composite(st["disclosure"], (SAFE[2] - st["disclosure"].width, SAFE[1]))
     # fade to black at the end ("end_fade": 0 for parts joined to the next with a cross-dissolve)
     fade = min(1.0, (st["total"] - t) / st["end_fade"]) if st["end_fade"] else 1.0
     if fade < 1:
         frame = Image.blend(Image.new("RGBA", (W, H), (0, 0, 0, 255)), frame, max(0.0, fade))
     return frame.convert("RGB").tobytes()
+
+
+def card_scene(spec: dict, t0: float, hook: bool) -> dict:
+    """What a scene's title card changes: its big text, a deeper shade and (after the hook) a blurred picture."""
+    left, top, right, bottom = SAFE
+    right = min(right, left + CARD_W)
+    if spec.get("caption"):  # keep clear of the caption below
+        bottom = CAPTION_TOP - 40
+    rows = cards.title_card(spec, cards.AMBER, (left, top + 100, right, bottom), "low" if hook else "middle")
+    # the hook is there from the very first frame, which is also the feed's preview picture
+    els = [(img, x, y, t0 - ANIM if hook else t0 + 0.15 * k) for k, (img, x, y) in enumerate(rows)]
+    if hook:
+        return {"title_card": True, "els": els, "scrim": cards.shade(W, H, int(H * 0.34), int(H * 0.65), 235, (10, 8, 6), sky=90)}
+    return {"title_card": True, "els": els, "blur": 2, "scrim": cards.shade(W, H, -int(H * 0.36), int(H * 0.47), 200, (10, 8, 6))}
+
+
+def counter_spans(scenes: list[dict], starts: list[float]) -> list[tuple[float, float, Image.Image]]:
+    """(from, to, image) of each counter; scenes in a row with the same one share it, so it doesn't blink."""
+    out: list = []
+    for k, s in enumerate(scenes):
+        text = s.get("counter")
+        if text and out and out[-1][3] == text and out[-1][1] == starts[k]:
+            out[-1] = (*out[-1][:1], starts[k + 1], *out[-1][2:])
+        elif text:
+            out.append((starts[k], starts[k + 1], cards.counter(text, cards.AMBER), text))
+    return [o[:3] for o in out]
 
 
 def srt_time(s: float) -> str:
@@ -497,7 +593,14 @@ def prepare(sb: dict, root: Path, seconds: float | None = None) -> tuple[Path, i
     if aspect in ("vertical", "feed") and sb.get("panel") != "full":
         raise SystemExit(f'"aspect": "{aspect}" needs "panel": "full"')
     # workers are forked after this, so they see it
-    globals().update({"vertical": VERTICAL, "feed": FEED}.get(aspect, LANDSCAPE))
+    look = str(sb.get("look", "classic"))
+    if look not in ("classic", "2027"):
+        raise SystemExit(f'unknown "look": {look!r} (youtube has "classic" and "2027")')
+    modern = look == "2027"
+    if modern and (sb.get("layout"), sb.get("panel"), sb.get("brand")) != ("minimal", "full", "bottom"):
+        raise SystemExit('"look": "2027" needs "layout": "minimal", "panel": "full" and "brand": "bottom"')
+    globals().update({**CLASSIC, **{"vertical": VERTICAL, "feed": FEED}.get(aspect, LANDSCAPE),
+                      **(LOOK_2027[aspect] if modern else {})})
     spans, narration_end = line_timings(sb, root)
     at = lambda line: spans[line - 1][0]  # noqa: E731
     accent = hex_rgb(sb.get("accent", "#D4A72C"))
@@ -518,6 +621,8 @@ def prepare(sb: dict, root: Path, seconds: float | None = None) -> tuple[Path, i
         scenes.append({"t0": starts[k] if k else 0.0, "image": key, "els": els,
                        "shot": Shot(s["shot"], images[key], starts[k], starts[k + 1],
                                     0 if sb.get("panel") == "full" else PANEL_X)})
+        if modern and s.get("card"):
+            scenes[-1].update(card_scene(s["card"], scenes[-1]["t0"], hook=k == 0))
     if sb.get("panel") == "full":  # no dark side: a taller, deeper fade carries the brand mark and the caption
         top, span = (1000, 520) if vertical else (700, 420) if aspect == "feed" else (560, 420)
         ramp = np.clip((np.arange(H, dtype=np.float32) - top) / span, 0, 1) ** 1.2 * 235
@@ -537,13 +642,20 @@ def prepare(sb: dict, root: Path, seconds: float | None = None) -> tuple[Path, i
             raise SystemExit(f"captions_sub has {len(subs)} lines, captions has {len(sb['captions'])}")
         # a caption stays up until the next line starts, but no longer than 1.5 s past its own span
         # (TTS lines are followed within a second; a song's instrumental break gets no caption)
+        first = [s["line"] for s in sb["scenes"]] + [len(spans) + 1]
+        # lines spoken over a title card -> whether the card keeps their caption (left-aligned, like the card)
+        on_card = {ln: bool(s["card"].get("caption")) for k, s in enumerate(sb["scenes"]) if modern and s.get("card")
+                   for ln in range(first[k], first[k + 1])}
         captions = [(s, min(spans[i + 1][0] if i + 1 < len(spans) else narration_end, e + 1.5),
-                     caption_image(c, accent, subs[i], sb.get("sub_font")))
-                    for i, (c, (s, e)) in enumerate(zip(sb["captions"], spans))]
+                     caption_image(c, cards.AMBER if modern else accent, subs[i], sb.get("sub_font"), modern,
+                                   "left" if i + 1 in on_card else "center"), i + 1 in on_card)
+                    for i, (c, (s, e)) in enumerate(zip(sb["captions"], spans)) if on_card.get(i + 1, True)]
     _ST.update(scenes=scenes, backs={k: smoky(v) for k, v in images.items()}, mask=panel_mask(), scrim=scrim,
                lockup=lockup(sb["lockup"], accent), captions=captions, burn=sb.get("burn_captions", True), layout=layout,
                brand=sb.get("brand", "top"), pages=pages, visualizer=sb.get("visualizer", True),
-               accent=accent, total=total, end_fade=sb.get("end_fade", 1.5))
+               accent=accent, total=total, end_fade=sb.get("end_fade", 1.5),
+               counters=counter_spans(sb["scenes"], starts) if modern else [],
+               disclosure=cards.ai_label(sb["disclosure"]) if sb.get("disclosure") else None)
     return total, spans, narration_end
 
 
@@ -552,7 +664,7 @@ def write_srt(sb: dict, spans, narration_end: float, path: Path) -> None:
     subs = sb.get("captions_sub") or [None] * len(sb["captions"])
     for i, (c, sub, (s, e)) in enumerate(zip(sb["captions"], subs, spans), 1):
         end = min(spans[i][0] if i < len(spans) else narration_end, e + 0.6)
-        rows.append(f"{i}\n{srt_time(s)} --> {srt_time(end)}\n{c}\n" + (f"{sub}\n" if sub else ""))
+        rows.append(f"{i}\n{srt_time(s)} --> {srt_time(end)}\n{cards.plain(c)}\n" + (f"{sub}\n" if sub else ""))
     path.write_text("\n".join(rows), encoding="utf-8")
 
 

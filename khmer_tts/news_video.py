@@ -8,6 +8,8 @@ Layout (1080x1920, kept clear of TikTok's UI and side crop on tall phones, see S
     captions under the lower third, scrolling ticker with a progress line
     an animated intro stinger before the narration and an outro card with credits after it
 
+"look": "2027" in the storyboard swaps in the full-screen layout of news2027.py; what follows is the classic one.
+
 Scene fields: line, tag, title, subtitle, images [[file, line], ...], facts [[text, line], ...], numbered.
 Landscape photos are shown whole (fit) over the blurred fill; square/portrait ones fill the photo area.
 """
@@ -459,10 +461,10 @@ def synth(kind: str, sr: int) -> np.ndarray:
     return synth_sfx(kind, sr)
 
 
-def mix_audio(narration: Path, sfx: list, total: float, out: Path, sfx_gain_db: float = -11) -> None:
+def mix_audio(narration: Path, sfx: list, total: float, out: Path, sfx_gain_db: float = -11, intro: float = INTRO) -> None:
     voice, sr = sf.read(str(narration), dtype="float32")
     mix = np.zeros(int(total * sr) + sr, dtype=np.float32)
-    start = int(INTRO * sr)
+    start = int(intro * sr)
     voice = voice[: max(0, len(mix) - start)]  # --seconds previews cut the narration short
     mix[start: start + len(voice)] += voice
     gain = 10 ** (sfx_gain_db / 20)
@@ -481,16 +483,28 @@ def mix_audio(narration: Path, sfx: list, total: float, out: Path, sfx_gain_db: 
 
 # ---------------------------------------------------------------- main
 
+def pick_look(sb: dict):
+    """(prepare, render_frame, seconds before the narration starts) for the storyboard's "look"."""
+    look = str(sb.get("look", "classic"))
+    if look == "2027":
+        from . import news2027
+        return news2027.prepare, news2027.render_frame, 0.0
+    if look != "classic":
+        raise SystemExit(f'unknown "look": {look!r} (news has "classic" and "2027")')
+    return prepare, render_frame, INTRO
+
+
 def render(storyboard_path: Path, out: Path | None = None, workers: int | None = None, seconds: float | None = None,
            narration: str | None = None):
     root = PROJECT_ROOT
     sb = load_storyboard(storyboard_path, narration)
     out = output_path(sb, root, out, partial=bool(seconds))
-    sfx, total = prepare(sb, root)
+    prepare_look, draw_frame, intro = pick_look(sb)
+    sfx, total = prepare_look(sb, root)
     if seconds:
         total = min(total, seconds)
     audio = out.with_suffix(".audio.wav")
-    mix_audio(root / sb["narration"] / "article.wav", sfx, total, audio)
+    mix_audio(root / sb["narration"] / "article.wav", sfx, total, audio, intro=intro)
 
     n_frames = int(total * FPS)
     ff = subprocess.Popen(
@@ -503,7 +517,7 @@ def render(storyboard_path: Path, out: Path | None = None, workers: int | None =
     )
     ctx = mp.get_context("fork")
     with ctx.Pool(workers or default_workers()) as pool:
-        for i, frame in enumerate(pool.imap(render_frame, range(n_frames), chunksize=8)):
+        for i, frame in enumerate(pool.imap(draw_frame, range(n_frames), chunksize=8)):
             ff.stdin.write(frame)
             if i % (FPS * 10) == 0:
                 print(f"  frame {i}/{n_frames} ({i / FPS:.0f}s)", flush=True)
@@ -516,5 +530,6 @@ def render(storyboard_path: Path, out: Path | None = None, workers: int | None =
 
 def render_still(storyboard_path: Path, t: float, out: Path, narration: str | None = None) -> None:
     sb = load_storyboard(storyboard_path, narration)
-    prepare(sb, PROJECT_ROOT)
-    Image.frombytes("RGB", (W, H), render_frame(int(t * FPS))).save(out)
+    prepare_look, draw_frame, _ = pick_look(sb)
+    prepare_look(sb, PROJECT_ROOT)
+    Image.frombytes("RGB", (W, H), draw_frame(int(t * FPS))).save(out)

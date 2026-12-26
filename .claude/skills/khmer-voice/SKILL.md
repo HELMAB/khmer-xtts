@@ -385,6 +385,24 @@ Credit the source, author and photographer (if named) in `credits`. `អត្�
 a menu item on every Thmey Thmey page, so check for it near the article's title/tags, not in the whole page
 text; if the article really is one, set `disclosure` and tell the user.
 
+### The 2027 look (`"look": "2027"`, news and youtube styles)
+
+The user approved it from mock-ups ("build all"): the hook comes first, **before** the spoken greeting, the picture
+fills the screen, and something new appears every few seconds. Example builder: `videos/builders/look_2027.py`.
+- **Hook = TTS line 1**, ~2-4 s, the strongest number, line or question of the text; the greeting moves to line 2 and
+  every storyboard `line` shifts by one. Work on a copy (`texts/<stem>_2027_tts.txt`, and copy the narration folder), then
+  `read` with the same pauses: only the hook is recorded. Its display text goes in `hook` (news) or the first scene's
+  `card` (youtube), 2-3 short lines, key words between `*asterisks*`.
+- **News:** `facts` become number cards (number + unit + label), so write them as "label number+unit". `shots` lists the
+  framings to cycle through; leave it out for automatic ones. **Never frame a single real person while the text speaks
+  of suspects, seized goods or court**: give those scenes their own `shots` without people.
+- **YouTube:** needs `minimal` / `full` / `bottom`. `counter` for numbered points or who is speaking, a `card` with
+  `"caption": true` over the sign-off for the lesson.
+- **Colour** only quantities or marked words. Years, dates and list markers stay white.
+- Put `"disclosure": "សំឡេង AI"` in every storyboard, and remind the user to switch on TikTok's own AI label.
+- Check on stills: hook readable at t=0 (it is the feed's preview picture), no term split over two caption lines (add a
+  space at a phrase break in the caption), nothing below y=1600.
+
 ## D. Make a Facebook Story from a photo and a song (`"style": "story"`)
 
 A 1080×1920, 60 s music video for Facebook/Instagram Stories (renderer `khmer_tts/story_video.py`, example

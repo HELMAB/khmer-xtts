@@ -78,6 +78,22 @@ from the source; you need it to change `--kind`, `--images` or `--accent` later.
 Run it again with another `--voice` to get a second narration and video next to the first (`tiktok_general.mp4`).
 Add `--seconds 10` for a quick preview: it is saved as `tiktok_rfi_preview.mp4`, so your finished video is kept.
 
+### The 2027 look
+
+`"look": "2027"` in a storyboard opens on a hook instead of an intro, fills the screen with the picture and shows
+something new every few seconds. Storyboards without it render as before.
+
+- **Hook:** add it as line 1 of the TTS text (and of `captions`), with the greeting on line 2, then run `read`: only the
+  new line is recorded.
+- **News style:** `"hook": {"lines": ["*៤០៥*", "ករណីបទល្មើស"]}`; the scenes start at line 2. Each scene's `facts` turn
+  into number cards by themselves.
+- **YouTube style** (`minimal`, `full`, `bottom`): a scene takes a `card` (hook, lesson) or a `counter` (`"១ / ២"`).
+- **Colour:** `*words*` between asterisks take the accent colour; without them, quantities do.
+- **AI label:** `"disclosure": "សំឡេង AI"`. TikTok's own AI label still has to be switched on when you upload.
+
+All fields are described at the top of `khmer_tts/news2027.py`, `khmer_tts/youtube_video.py` and `khmer_tts/cards.py`.
+`make` still builds the classic look.
+
 ## Make videos with Claude Code
 
 The easiest way to make a video is to open this folder in [Claude Code](https://claude.com/claude-code) and
