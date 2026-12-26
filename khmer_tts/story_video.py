@@ -35,7 +35,7 @@ import numpy as np
 import soundfile as sf
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
-from .video import default_workers, load_storyboard, text_image
+from .video import default_workers, load_storyboard, output_path, text_image
 from .voices import PROJECT_ROOT
 
 W, H, FPS = 1080, 1920, 30
@@ -524,8 +524,7 @@ def render(storyboard_path: Path, out: Path | None = None, workers: int | None =
            narration: str | None = None):
     root = PROJECT_ROOT
     sb = load_storyboard(storyboard_path)
-    out = out or root / sb["output"]
-    out.parent.mkdir(parents=True, exist_ok=True)
+    out = output_path(sb, root, out, partial=bool(seconds))
     total = min(float(sb.get("seconds", 60)), seconds or 1e9)
     n_frames = prepare(sb, root, total)
     start = float(sb.get("start", 0))

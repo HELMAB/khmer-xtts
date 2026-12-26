@@ -266,8 +266,15 @@ def line_timings(storyboard: dict, root: Path) -> tuple[list[tuple[float, float]
     parts = root / storyboard["narration"] / "parts"
     # the pauses `read` put between lines (read --short-pause/--long-pause), recorded in lines.json
     meta = root / storyboard["narration"] / "lines.json"
-    short_p, long_p = json.loads(meta.read_text(encoding="utf-8")).get("pauses", (SHORT_PAUSE, LONG_PAUSE)) \
-        if meta.exists() else (SHORT_PAUSE, LONG_PAUSE)
+    info = json.loads(meta.read_text(encoding="utf-8")) if meta.exists() else {}
+    short_p, long_p = info.get("pauses", (SHORT_PAUSE, LONG_PAUSE))
+    recorded = info.get("lines", lines)
+    if recorded != lines:  # captions would run over audio of the old text
+        changed = [i for i, (a, b) in enumerate(zip(lines, recorded), 1) if a != b]
+        what = f"line {', '.join(map(str, changed[:8]))}{'…' if len(changed) > 8 else ''} changed" \
+            if len(recorded) == len(lines) else f"it has {len(lines)} lines, {len(recorded)} were recorded"
+        raise SystemExit(f"{storyboard['tts_text']} was edited after {storyboard['narration']} was recorded ({what}). "
+                         "Run `read` (or `make`) again first; unchanged lines are reused.")
     t, spans = 0.0, []
     for i, line in enumerate(lines, 1):
         dur = sf.info(str(parts / f"{i:02d}.wav")).duration
@@ -1369,6 +1376,17 @@ def load_storyboard(path: Path, narration: str | None = None) -> dict:
     return sb
 
 
+def output_path(sb: dict, root: Path, out: Path | None = None, partial: bool = False) -> Path:
+    """Where a render goes: `out` if given, else the storyboard's output. A partial render (--seconds, --start)
+    gets "_preview" added to the storyboard's name, so it never replaces the finished video."""
+    if out is None:
+        out = root / sb["output"]
+        if partial:
+            out = out.with_name(f"{out.stem}_preview{out.suffix}")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    return out
+
+
 def render(storyboard_path: Path, out: Path | None = None, workers: int | None = None, seconds: float | None = None,
            narration: str | None = None, start: float = 0.0):
     root = PROJECT_ROOT
@@ -1385,8 +1403,7 @@ def render(storyboard_path: Path, out: Path | None = None, workers: int | None =
     if sb.get("style") == "edu":
         from .edu_video import render as render_edu
         return render_edu(storyboard_path, out, workers, seconds, narration)
-    out = out or root / sb["output"]
-    out.parent.mkdir(parents=True, exist_ok=True)
+    out = output_path(sb, root, out, partial=bool(seconds))
 
     scenes, captions, sfx, narration_end, total = build_timeline(sb, root)
     if seconds:

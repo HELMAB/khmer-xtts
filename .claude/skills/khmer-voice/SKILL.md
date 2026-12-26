@@ -51,6 +51,9 @@ does prepare → greeting/sign-off → read → storyboard → render in one go.
 (scene titles and chips are cut from the captions), so for a polished video edit `videos/<stem>.json`
 by hand as described below and re-run the same command; it reuses the text, storyboard and every unchanged
 narration line (`read` does the same: only new or changed lines are regenerated; `--fresh` forces all).
+Another `--voice` gets its own narration and video next to the first. `--kind`, `--images` and `--accent` only act
+when the storyboard is built, so changing them needs `--redo`. `--seconds N` renders to `<name>_preview.mp4`.
+`video` refuses a TTS text edited after it was recorded: run `read` first.
 
 ### Preparing text (the step that decides quality)
 
@@ -79,8 +82,9 @@ with another seed (snippet under "Redoing a bad line"); tell the user which line
   - advice / quotes: `សូមអរគុណដែលបានស្តាប់។` + `សូមឱ្យបងប្អូនមានសុភមង្គល។`
   Plain audio-only reads (section A) need neither greeting nor sign-off unless asked. Keep the user's original text file untouched.
   The first scene starts at line 1, so the greeting plays over the intro visuals.
-  Adding a greeting to an existing narration: rename `parts/NN.wav` up by the number of new lines, generate
-  only the new lines (API snippet below), rebuild `article.wav`, and shift every `line` in the storyboard.
+  Adding a greeting to an existing narration: add the lines to the TTS file, run `read` again (it records only the
+  new lines and renumbers the rest), and shift every `line` in the storyboard. Never rename `parts/NN.wav` by hand:
+  `lines.json` says which text each part holds.
 - Numbers → Khmer words: ២០ → ម្ភៃ, ១៦ → ដប់ប្រាំមួយ, ២៩ → ម្ភៃប្រាំបួន, ២០២៦ → ពីរពាន់ម្ភៃប្រាំមួយ,
   ១២៧ → មួយរយម្ភៃប្រាំពីរ, ទី៣ → ទីបី. Same for Latin digits.
 - Expand the repeat sign: ថ្មីៗ → ថ្មីថ្មី, សំខាន់ៗ → សំខាន់សំខាន់.

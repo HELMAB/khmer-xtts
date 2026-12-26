@@ -34,7 +34,7 @@ import soundfile as sf
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 from .article import read_lines
-from .video import default_workers, hex_rgb, line_timings, load_storyboard, mix_audio, text_image, with_alpha
+from .video import default_workers, hex_rgb, line_timings, load_storyboard, mix_audio, output_path, text_image, with_alpha
 from .voices import PROJECT_ROOT
 from .youtube_video import LOUDNORM, analyse, ease, write_srt
 
@@ -376,8 +376,7 @@ def render(storyboard_path: Path, out: Path | None = None, workers: int | None =
            narration: str | None = None):
     root = PROJECT_ROOT
     sb = load_storyboard(storyboard_path, narration)
-    out = out or root / sb["output"]
-    out.parent.mkdir(parents=True, exist_ok=True)
+    out = output_path(sb, root, out, partial=bool(seconds))
     total, spans, narration_end = prepare(sb, root, seconds)
     audio = out.with_suffix(".audio.wav")
     mix_audio(root / sb["narration"] / "article.wav", [], total, audio, music=sb.get("music"))  # no sound effects

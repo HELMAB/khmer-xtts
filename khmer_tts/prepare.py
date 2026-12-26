@@ -50,20 +50,35 @@ def digits_one_by_one(s: str) -> str:
     return "".join(ONES[int(c)] for c in s)
 
 
-def read_number(raw: str) -> str:
+def is_grouped(s: str) -> bool:
+    """Separators that mark thousands: 25.000, 625,000, 1.250.000 (Khmer texts use both . and ,)."""
+    return bool(re.fullmatch(r"[1-9]\d{0,2}(?:(?:\.\d{3})+|(?:,\d{3})+)", s))
+
+
+def read_number(raw: str, percent: bool = False) -> str:
+    """`percent`: the number is a rate, where 3.125 is a decimal and not three thousand."""
     s = raw.translate(KH_DIGITS)
     groups = re.split(r"[.,]", s)
     if len(groups) == 1:
         # phone numbers, codes, leading zeros: digit by digit
         return digits_one_by_one(s) if len(s) >= 8 or (len(s) > 1 and s[0] == "0") else number_words(int(s))
-    grouped = 1 <= len(groups[0]) <= 3 and all(len(g) == 3 for g in groups[1:])
-    if grouped and (len(groups) > 2 or "," in s):
-        return number_words(int("".join(groups)))  # 625,000 / 1.250.000: thousands separators
+    if is_grouped(s) and not (percent and s.count(".") == 1):
+        return number_words(int("".join(groups)))
+    whole, frac = re.split(r"[.,](?=\d+$)", s)
+    if is_grouped(whole) and whole.count(s[len(whole)]) == 0:  # 1,250.50 / 1.250,50: thousands, then a decimal
+        groups = ["".join(re.split(r"[.,]", whole)), frac]
     if len(groups) == 2:
         whole, frac = groups
         frac_words = digits_one_by_one(frac) if frac.startswith("0") else number_words(int(frac))
         return number_words(int(whole)) + "ក្បៀស" + frac_words  # 21,46 / 3.5: decimals
     return " ".join(read_number(g) for g in groups)  # 18.11.2026 and the like
+
+
+# 4.00 is a clock time when it follows ម៉ោង ("hour"), as in ម៉ោងផ្សាយៈ ៤.០០ - ២២.០០, but not in a duration
+# (៨ ម៉ោង) and not when it is an amount (៤.០០ ដុល្លារ)
+CLOCK = rf"((?:[01]?[0-9]|2[0-4]|[០១]?[០-៩]|២[០-៤])[.:][0-5០-៥]{D})(?!{D}|[.,]{D}|\s?(?:%|ភាគរយ|ដុល្លារ|រៀល))"
+CLOCK_TIME = re.compile(rf"(?<!{D})(?<!{D}\s)(ម៉ោង[^0-9០-៩$។!?៕]{{0,15}}){CLOCK}(?:(\s?(?:-|ដល់(?:ម៉ោង)?)\s?){CLOCK})?")
+SCALE = "រយ|ពាន់|ម៉ឺន|សែន|លាន|ប៊ីលាន"
 
 
 def expand_numbers(text: str) -> str:
@@ -78,9 +93,12 @@ def expand_numbers(text: str) -> str:
         return number_words(h) + (f" និង{number_words(mi)}នាទី" if mi else "")
 
     text = re.sub(rf"({D}{{1,2}})/({D}{{1,2}})/({D}{{4}})", date, text)
+    text = CLOCK_TIME.sub(lambda m: m.group(0).replace(".", ":"), text)
+    text = re.sub(rf"({D}{{1,2}}:{D}{{2}})\s?-\s?(?={D}{{1,2}}:{D}{{2}})", r"\1 ដល់ ", text)  # 4:00 - 22:00
     text = re.sub(rf"(?<![0-9០-៩])({D}{{1,2}}):({D}{{2}})(?![0-9០-៩])", time, text)
-    text = re.sub(rf"\$\s?({NUM})", lambda m: read_number(m.group(1)) + "ដុល្លារ", text)
-    text = re.sub(rf"({NUM})\s?(?:%|ភាគរយ)", lambda m: read_number(m.group(1)) + "ភាគរយ", text)
+    text = re.sub(rf"\$\s?({NUM})(?:\s?({SCALE}))?",  # $5 លាន → ប្រាំលានដុល្លារ
+                  lambda m: read_number(m.group(1)) + (m.group(2) or "") + "ដុល្លារ", text)
+    text = re.sub(rf"({NUM})\s?(?:%|ភាគរយ)", lambda m: read_number(m.group(1), percent=True) + "ភាគរយ", text)
     text = re.sub(rf"({NUM})\s?-\s?({NUM})", lambda m: f"{read_number(m.group(1))} ដល់ {read_number(m.group(2))}", text)
     return re.sub(NUM, lambda m: read_number(m.group(0)), text)
 
@@ -229,7 +247,7 @@ def split_long(sentence: str, max_len: int, min_len: int) -> list[str]:
 
 def to_speech(line: str) -> str:
     """A display line → what the voice reads: list numbers, numbers and ៗ written out as Khmer words."""
-    line = re.sub(rf"^\s*{D}+[.)]\s*", lambda m: _list_marker(m.group(0)), line)
+    line = re.sub(rf"^\s*{D}+[.)](?!{D})\s*", lambda m: _list_marker(m.group(0)), line)  # "3. …", not "3.5% …"
     return re.sub(r"\s+", " ", expand_repeat(expand_numbers(line))).strip()
 
 

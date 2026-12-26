@@ -18,6 +18,7 @@ from .voices import Voice
 
 VOXPOCKET_REPO = "muyleanging/VoxPocket-TTS-Khmer"
 VITS_REPO = "khmerttsopensource/khmer-tts"
+DEFAULT_SETTINGS = {"cfg": 2.0, "steps": 10}
 
 
 def _patch_torchaudio_load() -> None:
@@ -43,7 +44,7 @@ class Result:
 
 
 class VoxPocket:
-    def __init__(self, cfg: float = 2.0, steps: int = 10):
+    def __init__(self, cfg: float = DEFAULT_SETTINGS["cfg"], steps: int = DEFAULT_SETTINGS["steps"]):
         _patch_torchaudio_load()
         from huggingface_hub import snapshot_download
         from voxcpm.core import VoxCPM

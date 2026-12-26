@@ -73,7 +73,10 @@ News-style videos take the news site's branding colours from the article URL (st
 Every step leaves a file you can edit: `texts/article_tts.txt` (what is read) and `videos/article.json`
 (scenes, captions, on-screen facts). Edit them and run the same command again. Only the lines you changed
 are re-recorded, so a fix takes about a minute instead of the whole narration. `--redo` rebuilds both files
-from the source.
+from the source; you need it to change `--kind`, `--images` or `--accent` later.
+
+Run it again with another `--voice` to get a second narration and video next to the first (`tiktok_general.mp4`).
+Add `--seconds 10` for a quick preview: it is saved as `tiktok_rfi_preview.mp4`, so your finished video is kept.
 
 ## Make videos with Claude Code
 
@@ -190,6 +193,18 @@ It puts **one short phrase per line**, writes numbers, dates, times, `%` and `$`
 Read the result once before using it: remove the title and byline if you don't want them spoken.
 
 Each line is saved separately in `parts/`, so you can redo a single bad line.
+
+If you stop a recording halfway, run the same command again: it continues where it stopped.
+
+## Tests
+
+```sh
+.venv-voxpocket/bin/pip install -r requirements-dev.txt
+.venv-voxpocket/bin/python -m pytest
+```
+
+They take a second and need no GPU or voice model. If you hear a number read wrong, add it to
+`tests/test_prepare.py` first, then fix `khmer_tts/prepare.py`.
 
 ## Included voices
 

@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -40,6 +41,11 @@ class Voice:
     @property
     def duration(self) -> float:
         return probe_duration(self.wav)
+
+    @property
+    def clip_id(self) -> str:
+        """Changes when the reference clip does, even if it is re-cut with the same name and words."""
+        return hashlib.sha256(self.wav.read_bytes()).hexdigest()[:16]
 
 
 def list_voices() -> list[str]:

@@ -5,7 +5,9 @@ Prepare the text first: numbers written as Khmer words, ៗ written out, lines k
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -13,7 +15,7 @@ import numpy as np
 import soundfile as sf
 
 from .lexicon import speakable, unknown_words
-from .synth import Result, VoxPocket
+from .synth import DEFAULT_SETTINGS, Result, VoxPocket
 from .voices import Voice
 
 # Normal reading is ~0.06 s per character; much faster usually means the model cut the line short.
@@ -34,27 +36,45 @@ def read_lines(text_file: Path) -> list[str]:
     return [line.strip() for line in text_file.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def looks_complete(result: Result, line: str) -> bool:
-    return result.duration >= MIN_SEC_PER_CHAR * len(line)
+def looks_complete(seconds: float, line: str) -> bool:
+    return seconds >= MIN_SEC_PER_CHAR * len(line)
 
 
-def previous_parts(out_dir: Path, voice: Voice) -> dict[str, np.ndarray]:
-    """Audio of lines already read into out_dir by the same voice, keyed by line text (from lines.json)."""
+def take_id(voice: Voice, settings: dict, spoken: str) -> str:
+    """Names a recorded line by everything that shaped it: the voice clip, the model settings and the words."""
+    made_from = json.dumps([voice.name, voice.text, voice.clip_id, settings, spoken], sort_keys=True)
+    return hashlib.sha256(made_from.encode()).hexdigest()[:24]
+
+
+def previous_parts(out_dir: Path, voice: Voice, settings: dict) -> dict[str, tuple[np.ndarray, int]]:
+    """(audio, sample rate) of the lines in out_dir's finished narration, keyed by line text (from lines.json).
+    Empty if it was made with another voice, reference clip or model settings."""
     meta = out_dir / "lines.json"
     if not meta.exists():
         return {}
     info = json.loads(meta.read_text(encoding="utf-8"))
     if info.get("voice") != voice.name or info.get("reference") != voice.text:
         return {}
+    # Older runs did not record these: take them as made with the default settings and the current clip.
+    if info.get("settings", DEFAULT_SETTINGS) != settings or info.get("clip", voice.clip_id) != voice.clip_id:
+        return {}
     # Keyed by what the model was given, so a lexicon change regenerates the lines it affects.
     # (Older runs have no "spoken" list; their Latin lines were read as written.)
     spoken = info.get("spoken", info["lines"])
+    if len(numbered_parts(out_dir / "parts")) > len(spoken):  # renumbered by hand, or an older run cut off midway
+        print("      parts/ has more files than lines.json has lines, so it can't be matched to the text: "
+              "recording every line again", flush=True)
+        return {}
     found = {}
     for i, line in enumerate(spoken, 1):
         wav = out_dir / "parts" / f"{i:02d}.wav"
         if wav.exists() and line not in found:
-            found[line] = sf.read(wav, dtype="float32")[0]
+            found[line] = sf.read(wav, dtype="float32")
     return found
+
+
+def numbered_parts(parts_dir: Path) -> list[Path]:
+    return [p for p in parts_dir.glob("*.wav") if p.stem.isdigit()]
 
 
 def read_article(
@@ -66,16 +86,26 @@ def read_article(
     short_pause: float = 0.25,
     long_pause: float = 0.6,
     reuse: bool = True,
+    settings: dict | None = None,
 ) -> ArticleReport:
     """Write out_dir/article.wav plus out_dir/parts/NN.wav (one per line, for re-doing single lines).
 
-    Lines whose text is unchanged since the last run with the same voice are reused, not regenerated,
-    so editing one line of a long text costs one line. `tts` may be a VoxPocket or a function returning
-    one: it is only called (loading the model) if some line needs generating."""
+    Lines whose text is unchanged since the last run with the same voice, reference clip and model `settings`
+    ({"cfg", "steps"}, those given to VoxPocket) are reused, not regenerated, so editing one line of a long text
+    costs one line. `tts` may be a VoxPocket or a function returning one: it is only called (loading the model) if
+    some line needs generating.
+
+    New lines collect in out_dir/parts.new/ and the finished narration is only replaced once every line is ready:
+    a run that is stopped leaves the old one whole, and the next run picks up the lines already recorded."""
     lines = read_lines(text_file)
-    parts_dir = out_dir / "parts"
-    parts_dir.mkdir(parents=True, exist_ok=True)
-    old = previous_parts(out_dir, voice) if reuse else {}
+    if not lines:
+        raise SystemExit(f"{text_file}: no lines to read")
+    settings = settings or DEFAULT_SETTINGS
+    parts_dir, new_dir = out_dir / "parts", out_dir / "parts.new"
+    if not reuse:
+        shutil.rmtree(new_dir, ignore_errors=True)
+    new_dir.mkdir(parents=True, exist_ok=True)
+    old = previous_parts(out_dir, voice, settings) if reuse else {}
     model = None
 
     def get_model() -> VoxPocket:
@@ -84,43 +114,57 @@ def read_article(
             model = tts() if callable(tts) and not isinstance(tts, VoxPocket) else tts
         return model
 
-    pieces, flagged, taken, reused, sr = [], [], 0.0, 0, None
+    takes, flagged, taken, reused, sr = [], [], 0.0, 0, None
     for i, line in enumerate(lines, 1):
         for word in unknown_words(line):
             print(f"      no pronunciation for {word!r}: add it to khmer_tts/lexicon.txt", flush=True)
-        if speakable(line) in old:
-            audio, reused = old[speakable(line)], reused + 1
-            sr = sr or sf.info(next(parts_dir.glob("*.wav"))).samplerate
-            print(f"[{i:2d}/{len(lines)}] reused  {line[:40]}…", flush=True)
+        spoken = speakable(line)
+        new_wav = new_dir / f"{take_id(voice, settings, spoken)}.wav"
+        if new_wav.exists() or spoken in old:
+            audio, sr = sf.read(new_wav, dtype="float32") if new_wav.exists() else old[spoken]
+            reused += 1
+            what = "reused "
         else:
             m = get_model()
-            sr = m.sample_rate
             best: Result | None = None
             for seed in range(tries):
                 result = m.generate(line, voice, seed=seed)
                 taken += result.seconds_taken
                 if best is None or result.duration > best.duration:
                     best = result
-                if looks_complete(result, line):
+                if looks_complete(result.duration, line):
                     break
-            ok = looks_complete(best, line)
-            if not ok:
-                flagged.append(i)
-            audio = best.audio
-            note = "" if ok else "  (maybe cut short)"
-            print(f"[{i:2d}/{len(lines)}] {best.duration:5.2f}s seed={seed}{note}  {line[:40]}…", flush=True)
-        sf.write(parts_dir / f"{i:02d}.wav", audio, sr)
+            audio, sr = best.audio, m.sample_rate
+            half = new_wav.with_suffix(".tmp")  # renamed when complete, so a stop never leaves half a line behind
+            sf.write(half, audio, sr, format="WAV")
+            half.replace(new_wav)
+            what = f"{best.duration:5.2f}s seed={seed}"
+        note = ""
+        if not looks_complete(len(audio) / sr, line):  # also for reused lines: still worth a listen
+            flagged.append(i)
+            note = "  (maybe cut short)"
+        print(f"[{i:2d}/{len(lines)}] {what}{note}  {line[:40]}…", flush=True)
+        takes.append(audio)
+
+    pieces = []
+    for line, audio in zip(lines, takes):
         pause = long_pause if line.endswith(SENTENCE_ENDINGS) else short_pause
         pieces += [audio, np.zeros(int(pause * sr), dtype=np.float32)]
+    article = np.concatenate(pieces)
 
-    for extra in parts_dir.glob("*.wav"):  # parts left over from a longer earlier version
+    # Every line is ready: replace the old narration. lines.json says which text each part holds, so it goes first
+    # and comes back last; a stop in between means recording again, never a part matched to the wrong line.
+    meta, output = out_dir / "lines.json", out_dir / "article.wav"
+    meta.unlink(missing_ok=True)
+    parts_dir.mkdir(exist_ok=True)
+    for i, audio in enumerate(takes, 1):
+        sf.write(parts_dir / f"{i:02d}.wav", audio, sr)
+    for extra in numbered_parts(parts_dir):  # parts left over from a longer earlier version
         if int(extra.stem) > len(lines):
             extra.unlink()
-    output = out_dir / "article.wav"
-    audio = np.concatenate(pieces)
-    sf.write(output, audio, sr)
-    (out_dir / "lines.json").write_text(json.dumps({"voice": voice.name, "reference": voice.text, "lines": lines,
-                                                    "spoken": [speakable(ln) for ln in lines],
-                                                    "pauses": [short_pause, long_pause]},
-                                                   ensure_ascii=False, indent=1), encoding="utf-8")
-    return ArticleReport(output, len(audio) / sr, taken, flagged, reused)
+    sf.write(output, article, sr)
+    meta.write_text(json.dumps({"voice": voice.name, "reference": voice.text, "clip": voice.clip_id,
+                                "settings": settings, "lines": lines, "spoken": [speakable(ln) for ln in lines],
+                                "pauses": [short_pause, long_pause]}, ensure_ascii=False, indent=1), encoding="utf-8")
+    shutil.rmtree(new_dir)
+    return ArticleReport(output, len(article) / sr, taken, flagged, reused)

@@ -42,7 +42,7 @@ import soundfile as sf
 from PIL import Image, ImageDraw, ImageFilter
 
 from .video import (LATIN, TEXT, default_workers, font, hex_rgb, line_timings, load_storyboard, mix_audio,
-                    text_image, with_alpha, wrap)
+                    output_path, text_image, with_alpha, wrap)
 from .article import read_lines
 from .voices import PROJECT_ROOT
 
@@ -561,8 +561,7 @@ def render(storyboard_path: Path, out: Path | None = None, workers: int | None =
     """start/seconds: render only that window (seconds = END time on the full timeline), e.g. one highlight."""
     root = PROJECT_ROOT
     sb = load_storyboard(storyboard_path, narration)
-    out = out or root / sb["output"]
-    out.parent.mkdir(parents=True, exist_ok=True)
+    out = output_path(sb, root, out, partial=bool(seconds or start))
     total, spans, narration_end = prepare(sb, root, seconds)
     audio = out.with_suffix(".audio.wav")
     mix_audio(root / sb["narration"] / "article.wav", [], total, audio, music=sb.get("music"))  # no sound effects

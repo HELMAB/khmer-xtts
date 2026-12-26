@@ -5,6 +5,7 @@ Every step writes a file you can edit, and a re-run reuses what is there:
     videos/<stem>.json     the storyboard (scenes, captions, on-screen facts); kept unless --redo
     outputs/<stem>_<voice>/  narration (article.wav + parts/)
     outputs/video_<stem>/tiktok_<voice>.mp4
+Another --voice shares the text and storyboard but gets its own narration and video (see `outputs_for`).
 With --images DIR (article photos) the video uses the broadcast news style, otherwise the explainer style.
 """
 from __future__ import annotations
@@ -15,6 +16,7 @@ import re
 from pathlib import Path
 
 from .prepare import CONNECTORS, LEADS_IN, URL, Prepared, clean_line, pieces, prepare_text, to_caption
+from .voices import PROJECT_ROOT, Voice, list_voices
 
 KH_NUM = str.maketrans("0123456789", "០១២៣៤៥៦៧៨៩")
 MONTHS_SHORT = ["មករា", "កុម្ភៈ", "មីនា", "មេសា", "ឧសភា", "មិថុនា", "កក្កដា", "សីហា", "កញ្ញា", "តុលា", "វិច្ឆិកា", "ធ្នូ"]
@@ -215,16 +217,53 @@ def build_storyboard(stem: str, voice: str, kind: str, title: str, date: str, so
 
 # ---------------------------------------------------------------- the command
 
-def make(source: Path, voice_name: str, kind: str = "news", images_dir: Path | None = None,
+def narration_owner(narration: str, stem: str, root: Path) -> str | None:
+    """The voice a storyboard's narration folder belongs to, or None if it is nobody's yet."""
+    for name in list_voices():
+        if narration == f"outputs/{stem}_{name}":
+            return name
+    meta = root / narration / "lines.json"  # a folder named by hand: whoever recorded it
+    return json.loads(meta.read_text(encoding="utf-8")).get("voice") if meta.exists() else None
+
+
+def outputs_for(sb: dict, stem: str, voice: str, root: Path) -> tuple[str, str]:
+    """(narration folder, video file) for `voice`: the storyboard's own, or, if those belong to another voice,
+    the same names with this voice instead, so a second voice never replaces the first one's work."""
+    owner = narration_owner(sb["narration"], stem, root)
+    if owner in (None, voice):
+        return sb["narration"], sb["output"]
+    out = Path(sb["output"])
+    return f"outputs/{stem}_{voice}", str(out.with_name(f"{out.stem.removesuffix(f'_{owner}')}_{voice}{out.suffix}"))
+
+
+def check_options(sb: dict, asked: dict, sb_name: str) -> None:
+    """--kind, --images and --accent only act when the storyboard is built: say so instead of ignoring them."""
+    asked = {k: v for k, v in asked.items() if v is not None}
+    made_with = sb.get("made_with")
+    if made_with is None:  # built before the options were recorded, so there is nothing to compare with
+        if asked:
+            print(f"  note: {', '.join('--' + k for k in asked)} not applied: {sb_name} already exists "
+                  "(edit it, or rebuild it with --redo)")
+        return
+    changed = [f"--{k} {v} (built with {made_with.get(k) or 'none'})" for k, v in asked.items() if v != made_with.get(k)]
+    if changed:
+        raise SystemExit(f"{sb_name} already exists, so {', '.join(changed)} would have no effect. Edit it, or rebuild "
+                         "the text and storyboard with --redo (your edits to them are lost)")
+
+
+def make(source: Path, voice_name: str, kind: str | None = None, images_dir: Path | None = None,
          accent: str | None = None, redo: bool = False, render_video: bool = True,
          workers: int | None = None, seconds: float | None = None) -> dict:
-    from .voices import PROJECT_ROOT, Voice
-
     root = PROJECT_ROOT
     stem = source.stem.removesuffix("_raw")
     voice = Voice.load(voice_name)  # fail early on a wrong voice name
     tts_file, sb_file = root / f"texts/{stem}_tts.txt", root / f"videos/{stem}.json"
     report: dict = {"tts_text": tts_file, "storyboard": sb_file}
+    rel_images = None
+    if images_dir:
+        full = images_dir.resolve()
+        rel_images = str(full.relative_to(root) if full.is_relative_to(root) else full)
+    asked = {"kind": kind, "images": rel_images, "accent": accent}
 
     # 1-2. text + storyboard (kept if they exist, so hand edits survive a re-run)
     if not redo and tts_file.exists() != sb_file.exists():
@@ -232,6 +271,7 @@ def make(source: Path, voice_name: str, kind: str = "news", images_dir: Path | N
         raise SystemExit(f"{have.relative_to(root)} exists but {missing.relative_to(root)} doesn't; "
                          "--redo rebuilds both from the source (overwriting it)")
     if redo or not tts_file.exists():
+        kind = asked["kind"] = kind or "news"
         title, date, body, sources = split_header(source.read_text(encoding="utf-8"))
         prep = prepare_text(body)
         if not prep.lines:
@@ -243,10 +283,9 @@ def make(source: Path, voice_name: str, kind: str = "news", images_dir: Path | N
             images = sorted(p.name for p in images_dir.iterdir() if p.suffix.lower() in IMAGE_EXT)
             if not images:
                 raise SystemExit(f"no photos (.jpg/.png/.webp) in {images_dir}")
-        rel_images = str(images_dir.resolve().relative_to(root)) if images_dir and images_dir.resolve().is_relative_to(root) \
-            else (str(images_dir.resolve()) if images_dir else None)
         sb = build_storyboard(stem, voice.name, kind, title, date, sources, prep, lines, captions,
                               images, rel_images, accent)
+        sb["made_with"] = asked
         tts_file.parent.mkdir(parents=True, exist_ok=True)
         sb_file.parent.mkdir(parents=True, exist_ok=True)
         tts_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -255,6 +294,7 @@ def make(source: Path, voice_name: str, kind: str = "news", images_dir: Path | N
         print(f"Wrote {tts_file.relative_to(root)} ({len(lines)} lines) and {sb_file.relative_to(root)}")
     else:
         sb = json.loads(sb_file.read_text(encoding="utf-8"))
+        check_options(sb, asked, str(sb_file.relative_to(root)))
         n_lines = sum(1 for ln in tts_file.read_text(encoding="utf-8").splitlines() if ln.strip())
         if len(sb["captions"]) != n_lines:
             raise SystemExit(f"{tts_file.name} has {n_lines} lines but {sb_file.name} has {len(sb['captions'])} "
@@ -264,7 +304,8 @@ def make(source: Path, voice_name: str, kind: str = "news", images_dir: Path | N
     # 3. narration (only new or changed lines are generated)
     from .article import read_article
     from .synth import VoxPocket
-    out_dir = root / sb["narration"]
+    narration, video = outputs_for(sb, stem, voice.name, root)
+    out_dir = root / narration
     rep = read_article(lambda: VoxPocket(), voice, tts_file, out_dir)
     report.update(narration=rep.output, duration=rep.duration, flagged=rep.flagged_lines, reused=rep.reused)
     print(f"Narration {rep.output.relative_to(root)}: {rep.duration:.1f}s ({rep.reused} lines reused)")
@@ -274,12 +315,14 @@ def make(source: Path, voice_name: str, kind: str = "news", images_dir: Path | N
         # a fresh process: this one still holds the voice model, and each render worker would inherit it
         import subprocess
         import sys
-        cmd = [sys.executable, "-m", "khmer_tts", "video", str(sb_file)]
+
+        from .video import output_path
+        out = output_path({"output": video}, root, partial=bool(seconds))
+        cmd = [sys.executable, "-m", "khmer_tts", "video", str(sb_file), "--narration", narration, "-o", str(out)]
         cmd += ["--workers", str(workers)] if workers else []
         cmd += ["--seconds", str(seconds)] if seconds else []
         if subprocess.run(cmd, cwd=root).returncode != 0:
             raise SystemExit("video render failed (see above)")
-        out = root / sb["output"]
         report.update(video=out, video_seconds=float(subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(out)],
             capture_output=True, text=True).stdout or 0))

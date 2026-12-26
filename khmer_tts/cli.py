@@ -87,7 +87,7 @@ def cmd_read(args) -> None:
     out_dir = Path(args.out_dir) if args.out_dir else OUTPUTS_DIR / f"{text_file.stem}_{voice.name}"
     report = read_article(lambda: VoxPocket(cfg=args.cfg, steps=args.steps), voice, text_file, out_dir,
                           tries=args.tries, short_pause=args.short_pause, long_pause=args.long_pause,
-                          reuse=not args.fresh)
+                          reuse=not args.fresh, settings={"cfg": args.cfg, "steps": args.steps})
     print(f"Wrote {report.output}: {report.duration:.1f}s audio in {report.seconds_taken:.0f}s "
           f"({report.reused} unchanged lines reused); parts in {report.output.parent / 'parts'}/")
     if report.flagged_lines:
@@ -249,9 +249,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("video", help="render a vertical explainer video from a storyboard")
     p.add_argument("storyboard", help="storyboard JSON (see videos/)")
-    p.add_argument("-o", "--output", help="default: the storyboard's output path")
+    p.add_argument("-o", "--output", help="default: the storyboard's output path (with _preview added for a partial render)")
     p.add_argument("--still", type=float, nargs="+", metavar="SEC", help="only render frames at these times (PNG)")
-    p.add_argument("--seconds", type=float, help="render only the first N seconds (quick preview)")
+    p.add_argument("--seconds", type=float, help="render only the first N seconds, as <name>_preview.mp4")
     p.add_argument("--start", type=float, default=0.0,
                    help="youtube style: start the render here (with --seconds as the end time) to cut one highlight")
     p.add_argument("--narration", help="use another `read` output folder instead of the storyboard's (e.g. another voice)")
@@ -269,13 +269,13 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("make", help="text → narration → storyboard → video, in one command")
     p.add_argument("source", help="raw text file (article, script)")
     p.add_argument("--voice", required=True)
-    p.add_argument("--kind", choices=["news", "tutorial", "promo", "advice"], default="news",
+    p.add_argument("--kind", choices=["news", "tutorial", "promo", "advice"],
                    help="sets the spoken greeting/sign-off and on-screen labels (default news)")
     p.add_argument("--images", help="folder of photos: broadcast news style with these photos")
     p.add_argument("--accent", help="theme colour, e.g. #F05032")
     p.add_argument("--redo", action="store_true", help="rebuild the TTS text and storyboard from the source")
     p.add_argument("--no-video", action="store_true", help="stop after the narration")
-    p.add_argument("--seconds", type=float, help="render only the first N seconds (quick preview)")
+    p.add_argument("--seconds", type=float, help="render only the first N seconds, as <name>_preview.mp4")
     p.add_argument("--workers", type=int, help="render processes (default: by CPU count and free memory)")
     p.set_defaults(func=cmd_make)
     return parser

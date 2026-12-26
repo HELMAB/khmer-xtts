@@ -24,7 +24,7 @@ import soundfile as sf
 from PIL import Image, ImageDraw, ImageFilter
 
 from .video import (CROP_X, FPS, H, LOUDNORM, RAIL_X, SAFE_TOP, W, back_out, default_workers, ease_out, line_timings, load_storyboard,
-                    hex_rgb, synth_sfx, text_image)
+                    hex_rgb, output_path, synth_sfx, text_image)
 from .voices import PROJECT_ROOT
 
 L, R = CROP_X + 45, RAIL_X        # inside the side crop and left of TikTok's right-hand buttons
@@ -485,8 +485,7 @@ def render(storyboard_path: Path, out: Path | None = None, workers: int | None =
            narration: str | None = None):
     root = PROJECT_ROOT
     sb = load_storyboard(storyboard_path, narration)
-    out = out or root / sb["output"]
-    out.parent.mkdir(parents=True, exist_ok=True)
+    out = output_path(sb, root, out, partial=bool(seconds))
     sfx, total = prepare(sb, root)
     if seconds:
         total = min(total, seconds)
