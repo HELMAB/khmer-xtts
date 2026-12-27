@@ -17,7 +17,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from .voices import PROJECT_ROOT, Voice, add_voice, list_voices, probe_duration, suggest_clips
+from .voices import DEFAULT_ENGINE, ENGINES, PROJECT_ROOT, Voice, add_voice, list_voices, probe_duration, suggest_clips
 
 OUTPUTS_DIR = PROJECT_ROOT / "outputs"
 
@@ -41,7 +41,8 @@ def cmd_voices(args) -> None:
     width = max(map(len, names), default=0)
     for name in names:
         v = Voice.load(name)
-        print(f"{name:<{width}}  {v.duration:4.1f}s  {v.text}")
+        engine = "" if v.engine == DEFAULT_ENGINE else f"[{v.engine}] "
+        print(f"{name:<{width}}  {v.duration:4.1f}s  {engine}{v.text}")
 
 
 def cmd_clips(args) -> None:
@@ -59,18 +60,18 @@ def cmd_add_voice(args) -> None:
     v = add_voice(
         args.name, Path(args.source), text, start=args.start, duration=args.duration,
         transcript=Path(args.transcript) if args.transcript else None, overwrite=args.overwrite,
-        clean=args.clean,
+        clean=args.clean, engine=args.engine,
     )
     print(f"Added voice '{v.name}': {v.wav} ({v.duration:.1f}s)\n  text: {v.text}")
 
 
 def cmd_speak(args) -> None:
-    from .synth import VoxPocket, save
+    from .synth import load_model, save
 
     voice = Voice.load(args.voice)
     out_dir = Path(args.out_dir) if args.out_dir else OUTPUTS_DIR / f"samples_{voice.name}"
     out_dir.mkdir(parents=True, exist_ok=True)
-    tts = VoxPocket(cfg=args.cfg, steps=args.steps)
+    tts = load_model(voice, cfg=args.cfg, steps=args.steps)
     for i, text in enumerate(args.text or DEFAULT_SENTENCES, 1):
         result = tts.generate(text, voice, seed=args.seed)
         out = out_dir / f"{args.prefix}_{i}.wav"
@@ -80,12 +81,12 @@ def cmd_speak(args) -> None:
 
 def cmd_read(args) -> None:
     from .article import read_article
-    from .synth import VoxPocket
+    from .synth import load_model
 
     voice = Voice.load(args.voice)
     text_file = Path(args.text_file)
     out_dir = Path(args.out_dir) if args.out_dir else OUTPUTS_DIR / f"{text_file.stem}_{voice.name}"
-    report = read_article(lambda: VoxPocket(cfg=args.cfg, steps=args.steps), voice, text_file, out_dir,
+    report = read_article(lambda: load_model(voice, cfg=args.cfg, steps=args.steps), voice, text_file, out_dir,
                           tries=args.tries, short_pause=args.short_pause, long_pause=args.long_pause,
                           reuse=not args.fresh, settings={"cfg": args.cfg, "steps": args.steps})
     print(f"Wrote {report.output}: {report.duration:.1f}s audio in {report.seconds_taken:.0f}s "
@@ -214,6 +215,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--overwrite", action="store_true")
     p.add_argument("--clean", action="store_true",
                    help="gentle cleanup: 70 Hz high-pass, light denoise, loudness normalise to -20 LUFS")
+    p.add_argument("--engine", choices=ENGINES, default=DEFAULT_ENGINE,
+                   help=f"model that speaks this voice (default {DEFAULT_ENGINE}; voxcpm2 is slower, 48 kHz)")
     p.set_defaults(func=cmd_add_voice)
 
     p = sub.add_parser("speak", help="say sentences in a cloned voice")

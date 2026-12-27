@@ -12,6 +12,7 @@ TikTok / Reels / Shorts video.
 - **Make vertical videos** with captions, cards and sound effects
 
 Built on [VoxPocket](https://huggingface.co/muyleanging/VoxPocket-TTS-Khmer), a Khmer model based on VoxCPM 1.5.
+The `presenter` voice uses the newer [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) instead.
 
 ## Example
 
@@ -36,7 +37,8 @@ python3.12 -m venv .venv-voxpocket
 alias ktts='.venv-voxpocket/bin/python -m khmer_tts'
 ```
 
-The model (~2 GB) downloads on first use.
+The model (~2 GB) downloads on first use. The `presenter` voice needs its own model (~5 GB), also downloaded
+on first use, and about 7.5 GB of free memory.
 
 <details>
 <summary>Mac only: fix Khmer text in videos</summary>
@@ -140,6 +142,8 @@ write a `"style": "story"` storyboard (see `videos/hometown_story.json`) and run
 |---|---|---|---|
 | `rfi` | news anchor | news | 5.0 s of broadcast news |
 | `general` | casual tech TikToker | coding tutorials | 6.6 s |
+| `presenter` | calm woman presenting the news | news, public posts | 5.8 s, made by VoxCPM2 from a written description: no real person |
+| `procambo` | deep man, playful and formal | funny videos | 6.4 s from a dubbed TikTok clip, used with the speaker's OK (VoxCPM2) |
 | `advice` | calm, warm narrator | advice, quotes, told stories | 6.3 s, voice separated from music |
 | `edu` | gentle, heartfelt narrator | advice, parenting, education | 7.3 s from an "edu" Facebook reel, voice separated from music (Demucs) |
 | `edu_clean` | same as `edu`, cleaned | compare with `edu`, keep the better one | same clip with `--clean` |
@@ -189,10 +193,15 @@ Listen to the result in `outputs/samples_sokha/`. To try a different clip, run s
 
 **If the voice sounds wrong:**
 - Check the transcript first. A wrong word is the most common cause of a bad clone.
+- If every sentence starts with the same stray sound, the clip ends in the middle of a word: end it at a real pause.
 - Try another clip that is clearer, or 1–2 seconds longer or shorter.
 - Try with and without `--clean` and keep whichever sounds better.
 
 Voices are saved in `voices/<name>/` and show up in `ktts voices`.
+
+**Two models.** Voices use VoxPocket unless their folder has an `engine.txt` saying `voxcpm2` (add it with
+`add-voice --engine voxcpm2`). VoxCPM2 is 48 kHz but takes about twice as long. It also copies the *pace* of the
+clip, so choose one that is read as slowly as you want the result to be.
 
 ## Tips for long text
 
@@ -227,5 +236,7 @@ They take a second and need no GPU or voice model. If you hear a number read wro
 | Voice | Description |
 |-------|-------------|
 | `rfi` | RFI Khmer news reader |
+| `presenter` | Calm news presenter, an invented voice (VoxCPM2) |
+| `procambo` | Deep, playful dubbing voice (VoxCPM2) |
 | `general` | Tech TikTok narrator |
 | `advice` | Calm life-advice narrator |

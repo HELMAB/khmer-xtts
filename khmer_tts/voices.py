@@ -3,6 +3,7 @@
     voices/<name>/
         reference.wav   4-9 s mono clip of the speaker (the cloning prompt)
         reference.txt   exact words spoken in reference.wav
+        engine.txt      model that speaks it: voxpocket or voxcpm2 (optional, default voxpocket)
         source.*        original recording (optional, kept for re-cutting)
         source.txt      transcript of the original recording (optional)
 """
@@ -19,6 +20,9 @@ VOICES_DIR = PROJECT_ROOT / "voices"
 
 REFERENCE_WAV = "reference.wav"
 REFERENCE_TXT = "reference.txt"
+ENGINE_TXT = "engine.txt"
+ENGINES = ("voxpocket", "voxcpm2")  # the models in synth.py
+DEFAULT_ENGINE = ENGINES[0]
 SAMPLE_RATE = 44100
 MIN_SECONDS, MAX_SECONDS = 3.0, 10.0
 
@@ -28,6 +32,7 @@ class Voice:
     name: str
     wav: Path
     text: str
+    engine: str = DEFAULT_ENGINE
 
     @classmethod
     def load(cls, name: str) -> "Voice":
@@ -36,7 +41,11 @@ class Voice:
         if not wav.is_file() or not txt.is_file():
             available = ", ".join(list_voices()) or "none"
             raise SystemExit(f"Unknown voice '{name}' (expected {wav} and {txt}). Available: {available}")
-        return cls(name=name, wav=wav, text=txt.read_text(encoding="utf-8").strip())
+        chosen = folder / ENGINE_TXT
+        engine = chosen.read_text(encoding="utf-8").strip().lower() if chosen.is_file() else DEFAULT_ENGINE
+        if engine not in ENGINES:
+            raise SystemExit(f"{chosen}: unknown engine '{engine}' (use one of: {', '.join(ENGINES)})")
+        return cls(name=name, wav=wav, text=txt.read_text(encoding="utf-8").strip(), engine=engine)
 
     @property
     def duration(self) -> float:
@@ -121,6 +130,7 @@ def add_voice(
     transcript: Path | None = None,
     overwrite: bool = False,
     clean: bool = False,
+    engine: str = DEFAULT_ENGINE,
 ) -> Voice:
     """Cut a reference clip from `source` and register it as voices/<name>/ (optionally cleaned)."""
     if not MIN_SECONDS <= duration <= MAX_SECONDS:
@@ -140,6 +150,10 @@ def add_voice(
         check=True,
     )
     (folder / REFERENCE_TXT).write_text(text.replace("​", "").strip() + "\n", encoding="utf-8")
+    if engine == DEFAULT_ENGINE:
+        (folder / ENGINE_TXT).unlink(missing_ok=True)  # left by the voice being overwritten
+    else:
+        (folder / ENGINE_TXT).write_text(engine + "\n", encoding="utf-8")
 
     kept_source = folder / f"source{source.suffix.lower()}"
     if source.resolve() != kept_source.resolve():

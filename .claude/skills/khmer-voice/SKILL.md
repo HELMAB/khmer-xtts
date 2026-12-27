@@ -11,7 +11,7 @@ Everything runs through the project CLI, from the project root:
 KT=".venv-voxpocket/bin/python -m khmer_tts"
 $KT voices                      # list voices: name, clip length, transcript
 $KT clips SOURCE                # suggest 4-9 s clips between pauses
-$KT add-voice NAME SOURCE --start S --duration D --text "..." [--transcript FILE] [--clean] [--overwrite]
+$KT add-voice NAME SOURCE --start S --duration D --text "..." [--transcript FILE] [--clean] [--overwrite] [--engine voxcpm2]
 $KT speak --voice NAME "line" ["line" ...] [--out-dir DIR] [--prefix P] [--seed N]
 $KT read  --voice NAME FILE.txt [--out-dir DIR]
 $KT video videos/STORY.json [--narration DIR] [-o OUT.mp4] [--still SEC ...] [--seconds N]
@@ -31,6 +31,14 @@ stops with "Pillow has no Raqm text shaping", the user hasn't run
 
 **Picking a voice** when the user doesn't name one: `rfi` (news anchor) for news, `general` (casual
 tech-TikTok) for coding tutorials. Say which you picked; any narration can be swapped in later.
+`presenter` (calm news presenter) is an invented voice that copies no real person: offer it for public posts.
+
+**Two models:** `voices/NAME/engine.txt` says which one speaks a voice (`voxcpm2` for `presenter`; no file = VoxPocket),
+and every command follows it. VoxCPM2: ~2.2 s of compute per 1 s of audio on the Mac, ~7.5 GB of memory, so close
+heavy apps first. It copies the pace of the reference clip (a clip at 0.082 s/char gave rushed lines, 0.090 was right;
+asking for "slow" in words did nothing) and starts lines with ~0.85 s of silence, which `synth.py` cuts: judge pace on
+the voiced part of a line only. A clip cut in the middle of its last word makes the model finish that word at the start
+of every line (`procambo`: a stray "ថំ", 25% misheard; ending the clip at the next real pause gave 11%).
 
 ## A. Generate audio for a text
 
@@ -118,12 +126,12 @@ and rebuild the article. Use the API so the voice and settings match:
 .venv-voxpocket/bin/python - <<'EOF'
 from pathlib import Path
 import numpy as np, soundfile as sf
-from khmer_tts.synth import VoxPocket
+from khmer_tts.synth import load_model
 from khmer_tts.voices import Voice
 from khmer_tts.article import read_lines, SENTENCE_ENDINGS
 N, SEED, TXT, OUT = 7, 5, Path("texts/news_tts.txt"), Path("outputs/news_rfi")
-lines = read_lines(TXT); tts = VoxPocket()
-r = tts.generate(lines[N - 1], Voice.load("rfi"), seed=SEED)
+lines = read_lines(TXT); voice = Voice.load("rfi"); tts = load_model(voice)
+r = tts.generate(lines[N - 1], voice, seed=SEED)
 sf.write(OUT / f"parts/{N:02d}.wav", r.audio, r.sample_rate)
 pieces = []
 for i, line in enumerate(lines, 1):

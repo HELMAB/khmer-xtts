@@ -16,7 +16,7 @@ import soundfile as sf
 
 from .lexicon import speakable, unknown_words
 from .synth import DEFAULT_SETTINGS, Result, VoxPocket
-from .voices import Voice
+from .voices import DEFAULT_ENGINE, Voice
 
 # Normal reading is ~0.06 s per character; much faster usually means the model cut the line short.
 MIN_SEC_PER_CHAR = 0.045
@@ -91,7 +91,7 @@ def read_article(
     """Write out_dir/article.wav plus out_dir/parts/NN.wav (one per line, for re-doing single lines).
 
     Lines whose text is unchanged since the last run with the same voice, reference clip and model `settings`
-    ({"cfg", "steps"}, those given to VoxPocket) are reused, not regenerated, so editing one line of a long text
+    ({"cfg", "steps"}, those given to the model) are reused, not regenerated, so editing one line of a long text
     costs one line. `tts` may be a VoxPocket or a function returning one: it is only called (loading the model) if
     some line needs generating.
 
@@ -101,6 +101,8 @@ def read_article(
     if not lines:
         raise SystemExit(f"{text_file}: no lines to read")
     settings = settings or DEFAULT_SETTINGS
+    if voice.engine != DEFAULT_ENGINE:  # only then, so narrations from before there was a choice still match
+        settings = {**settings, "engine": voice.engine}
     parts_dir, new_dir = out_dir / "parts", out_dir / "parts.new"
     if not reuse:
         shutil.rmtree(new_dir, ignore_errors=True)

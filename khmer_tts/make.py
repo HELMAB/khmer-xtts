@@ -303,10 +303,10 @@ def make(source: Path, voice_name: str, kind: str | None = None, images_dir: Pat
 
     # 3. narration (only new or changed lines are generated)
     from .article import read_article
-    from .synth import VoxPocket
+    from .synth import load_model
     narration, video = outputs_for(sb, stem, voice.name, root)
     out_dir = root / narration
-    rep = read_article(lambda: VoxPocket(), voice, tts_file, out_dir)
+    rep = read_article(lambda: load_model(voice), voice, tts_file, out_dir)
     report.update(narration=rep.output, duration=rep.duration, flagged=rep.flagged_lines, reused=rep.reused)
     print(f"Narration {rep.output.relative_to(root)}: {rep.duration:.1f}s ({rep.reused} lines reused)")
 
