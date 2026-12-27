@@ -1,5 +1,8 @@
 """The 2027 look: which words stand out, how facts become number cards, and what is on screen when.
 Nothing here draws text, so no font is needed."""
+import time
+from multiprocessing.pool import ThreadPool
+
 import pytest
 
 from khmer_tts import cards, news2027, news_video, youtube_video
@@ -185,3 +188,29 @@ def test_scenes_in_a_row_share_their_counter(monkeypatch):
 def test_subtitle_file_has_no_marks(tmp_path):
     youtube_video.write_srt({"captions": ["អត់ធន់*ជានិច្ច*"]}, [(0.0, 1.0)], 1.0, tmp_path / "a.srt")
     assert "អត់ធន់ជានិច្ច\n" in (tmp_path / "a.srt").read_text(encoding="utf-8")
+
+
+def test_an_empty_caption_is_left_out_of_the_subtitle_file(tmp_path):
+    youtube_video.write_srt({"captions": ["មុន", "", "ក្រោយ"], "captions_sub": ["before", "", "after"]},
+                            [(0.0, 1.0), (2.0, 8.0), (9.0, 10.0)], 10.0, tmp_path / "a.srt")
+    text = (tmp_path / "a.srt").read_text(encoding="utf-8")
+    assert text.startswith("1\n00:00:00,000 --> 00:00:01,600\nមុន\nbefore\n")
+    assert "2\n00:00:09,000 --> 00:00:10,000\nក្រោយ\nafter\n" in text and "3\n" not in text
+
+
+def test_a_scene_can_cut_or_fade_in_faster():
+    scenes = [{"t0": 0.0}, {"t0": 10.0, "fade": 0.0}, {"t0": 20.0, "fade": 0.5}, {"t0": 30.0}]
+    assert youtube_video.fading_in(scenes, 1, 9.99) == 0.0          # a cut: nothing before it starts
+    assert youtube_video.fading_in(scenes, 2, 19.4) == 0.0 < youtube_video.fading_in(scenes, 2, 19.8) < 1.0
+    assert 0.0 < youtube_video.fading_in(scenes, 3, 29.0)           # the usual cross-fade
+    assert youtube_video.fading_in(scenes, 4, 40.0) == 0.0          # after the last scene
+
+
+def test_frames_are_not_drawn_far_ahead_of_the_encoder():
+    drawn_so_far = []
+    with ThreadPool(4) as pool:
+        frames = youtube_video.drawn(pool, lambda n: drawn_so_far.append(n) or n, 5, 500, ahead=32)
+        assert next(frames) == 5
+        time.sleep(0.3)                                  # a slow encoder: the workers wait for it
+        assert len(drawn_so_far) <= 32
+        assert list(frames) == list(range(6, 500))       # all of them, in order

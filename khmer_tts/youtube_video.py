@@ -46,6 +46,7 @@ import json
 import math
 import multiprocessing as mp
 import subprocess
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -485,13 +486,23 @@ def scene_frame(i: int, t: float) -> Image.Image:
     return frame
 
 
+def fading_in(scenes: list[dict], nxt: int, t: float) -> float:
+    """How far scene `nxt` has faded in at t, before its start: 0 = not yet. A scene's "fade" (seconds) replaces the
+    usual cross-fade; 0 is a cut, for another view of the same picture, where a cross-fade shows every face twice."""
+    if nxt >= len(scenes):
+        return 0.0
+    fade = scenes[nxt].get("fade", XFADE)
+    begin = scenes[nxt]["t0"] - fade
+    return ease((t - begin) / fade) if fade > 0 and t > begin else 0.0
+
+
 def chrome_alpha(scenes: list[dict], t: float) -> float:
     """How visible the brand mark, visualizer and captions are: they make way for a title card."""
     i = max((k for k, sc in enumerate(scenes) if sc["t0"] <= t + 1e-6), default=0)
     a = 0.0 if scenes[i].get("title_card") else 1.0
-    if i + 1 < len(scenes) and t > scenes[i + 1]["t0"] - XFADE:
+    if p := fading_in(scenes, i + 1, t):
         b = 0.0 if scenes[i + 1].get("title_card") else 1.0
-        a += (b - a) * ease((t - (scenes[i + 1]["t0"] - XFADE)) / XFADE)
+        a += (b - a) * p
     return a
 
 
@@ -502,8 +513,7 @@ def render_frame(n: int) -> bytes:
     i = max(k for k, sc in enumerate(scenes) if sc["t0"] <= t + 1e-6) if t >= scenes[0]["t0"] else 0
     frame = scene_frame(i, t)
     nxt = i + 1
-    if nxt < len(scenes) and t > scenes[nxt]["t0"] - XFADE:  # cross-fade into the next scene
-        a = ease((t - (scenes[nxt]["t0"] - XFADE)) / XFADE)
+    if a := fading_in(scenes, nxt, t):  # cross-fade into the next scene
         frame = Image.blend(frame, scene_frame(nxt, max(t, scenes[nxt]["t0"])), a)
     bottom = st["layout"] == "minimal" and st["brand"] == "bottom"
     lk_x = W // 2 - st["lockup"].width // 2 if bottom else COL_X
@@ -606,6 +616,7 @@ def prepare(sb: dict, root: Path, seconds: float | None = None) -> tuple[Path, i
     accent = hex_rgb(sb.get("accent", "#D4A72C"))
     lum = (0.299 * accent[0] + 0.587 * accent[1] + 0.114 * accent[2]) / 255
     ink = (20, 18, 12) if lum > 0.6 else (255, 255, 255)
+    _ENLARGED.clear()  # those of an earlier call (one per --still) are not used again
     images = {k: Image.open(root / f) for k, f in sb["images"].items()}
     total = narration_end + sb.get("tail", 4)
     if seconds:
@@ -618,7 +629,7 @@ def prepare(sb: dict, root: Path, seconds: float | None = None) -> tuple[Path, i
             raise SystemExit(f"youtube style supports headline and quote scenes, not {s['type']!r}")
         key = s["shot"]["image"]
         els = column(s, at, accent, ink) if layout == "points" else []
-        scenes.append({"t0": starts[k] if k else 0.0, "image": key, "els": els,
+        scenes.append({"t0": starts[k] if k else 0.0, "image": key, "els": els, "fade": float(s.get("fade", XFADE)),
                        "shot": Shot(s["shot"], images[key], starts[k], starts[k + 1],
                                     0 if sb.get("panel") == "full" else PANEL_X)})
         if modern and s.get("card"):
@@ -641,7 +652,8 @@ def prepare(sb: dict, root: Path, seconds: float | None = None) -> tuple[Path, i
         if len(subs) != len(sb["captions"]):
             raise SystemExit(f"captions_sub has {len(subs)} lines, captions has {len(sb['captions'])}")
         # a caption stays up until the next line starts, but no longer than 1.5 s past its own span
-        # (TTS lines are followed within a second; a song's instrumental break gets no caption)
+        # (TTS lines are followed within a second; a song's instrumental break gets no caption).
+        # An empty caption shows nothing: a line of its own for a stretch of music, so pictures can change there
         first = [s["line"] for s in sb["scenes"]] + [len(spans) + 1]
         # lines spoken over a title card -> whether the card keeps their caption (left-aligned, like the card)
         on_card = {ln: bool(s["card"].get("caption")) for k, s in enumerate(sb["scenes"]) if modern and s.get("card")
@@ -649,7 +661,7 @@ def prepare(sb: dict, root: Path, seconds: float | None = None) -> tuple[Path, i
         captions = [(s, min(spans[i + 1][0] if i + 1 < len(spans) else narration_end, e + 1.5),
                      caption_image(c, cards.AMBER if modern else accent, subs[i], sb.get("sub_font"), modern,
                                    "left" if i + 1 in on_card else "center"), i + 1 in on_card)
-                    for i, (c, (s, e)) in enumerate(zip(sb["captions"], spans)) if on_card.get(i + 1, True)]
+                    for i, (c, (s, e)) in enumerate(zip(sb["captions"], spans)) if c and on_card.get(i + 1, True)]
     _ST.update(scenes=scenes, backs={k: smoky(v) for k, v in images.items()}, mask=panel_mask(), scrim=scrim,
                lockup=lockup(sb["lockup"], accent), captions=captions, burn=sb.get("burn_captions", True), layout=layout,
                brand=sb.get("brand", "top"), pages=pages, visualizer=sb.get("visualizer", True),
@@ -663,9 +675,31 @@ def write_srt(sb: dict, spans, narration_end: float, path: Path) -> None:
     rows = []
     subs = sb.get("captions_sub") or [None] * len(sb["captions"])
     for i, (c, sub, (s, e)) in enumerate(zip(sb["captions"], subs, spans), 1):
+        if not c:
+            continue
         end = min(spans[i][0] if i < len(spans) else narration_end, e + 0.6)
-        rows.append(f"{i}\n{srt_time(s)} --> {srt_time(end)}\n{cards.plain(c)}\n" + (f"{sub}\n" if sub else ""))
+        rows.append(f"{len(rows) + 1}\n{srt_time(s)} --> {srt_time(end)}\n{cards.plain(c)}\n" + (f"{sub}\n" if sub else ""))
     path.write_text("\n".join(rows), encoding="utf-8")
+
+
+def drawn(pool, draw, first: int, last: int, ahead: int = 160):
+    """draw(first) … draw(last - 1) in order, from the pool's workers, never more than `ahead` frames before the one
+    being used. Without a limit, frames (6 MB each) that ffmpeg has no time for yet pile up: a 30 min video needs
+    more memory than the computer has, and the render is killed."""
+    room, done = threading.Semaphore(ahead), threading.Event()
+
+    def numbers():
+        for n in range(first, last):
+            while not room.acquire(timeout=0.5):
+                if done.is_set():  # the render stopped: let the pool close
+                    return
+            yield n
+    try:
+        for frame in pool.imap(draw, numbers(), chunksize=8):
+            yield frame
+            room.release()
+    finally:
+        done.set()
 
 
 def render(storyboard_path: Path, out: Path | None = None, workers: int | None = None, seconds: float | None = None,
@@ -693,7 +727,7 @@ def render(storyboard_path: Path, out: Path | None = None, workers: int | None =
     )
     ctx = mp.get_context("fork")
     with ctx.Pool(workers or default_workers(1.2)) as pool:
-        for i, frame in enumerate(pool.imap(render_frame, range(first, n_frames), chunksize=8), first):
+        for i, frame in enumerate(drawn(pool, render_frame, first, n_frames), first):
             ff.stdin.write(frame)
             if i % (FPS * 30) == 0:
                 print(f"  frame {i}/{n_frames} ({i / FPS:.0f}s)", flush=True)
