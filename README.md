@@ -146,7 +146,6 @@ write a `"style": "story"` storyboard (see `videos/hometown_story.json`) and run
 | `procambo` | deep man, playful and formal | funny videos | 6.4 s from a dubbed TikTok clip, used with the speaker's OK (VoxCPM2) |
 | `advice` | calm, warm narrator | advice, quotes, told stories | 6.3 s, voice separated from music |
 | `edu` | gentle, heartfelt narrator | advice, parenting, education | 7.3 s from an "edu" Facebook reel, voice separated from music (Demucs) |
-| `edu_clean` | same as `edu`, cleaned | compare with `edu`, keep the better one | same clip with `--clean` |
 
 ## Clone a new voice
 
