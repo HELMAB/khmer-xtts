@@ -21,6 +21,9 @@ Storyboard (see videos/hometown_story.json):
     fade_out   seconds of fade to black (and audio fade) at the end, default 2.5
     lyrics_style  "plain" (default: each line shown whole in one soft colour, fading in and out; the user's
                choice) or "karaoke" (dim line filled left→right as it is sung)
+    beat_fx    picture effects on the music's beat, off by default: true (zoom, shake, flash) or a list of
+               "zoom", "shake", "flash", "rgb"; scaled down by a calm mood (see beats.py)
+    beat_power how hard they hit, default 1 (0.5 = gentle, 1.5 = strong)
 All text is Google Sans (the user's rule for every video).
 """
 from __future__ import annotations
@@ -35,6 +38,7 @@ import numpy as np
 import soundfile as sf
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
+from . import beats
 from .video import default_workers, load_storyboard, output_path, text_image
 from .voices import PROJECT_ROOT
 
@@ -390,6 +394,8 @@ def render_frame(n: int) -> bytes:
     draw_visualizer(frame, st["bars"][n], ease_out((t - 0.4) / 1.0) * (1.0 if mood["pop"] else 0.85))
     if st["vignette"]:
         frame.alpha_composite(st["vignette"])
+    if st["beat_fx"]:
+        frame = beats.apply(frame, beats.hit_at(st["beats"], t, FPS), st["beat_fx"], st["beat_power"] * m, mood["border"])
 
     # title over the instrumental intro (or after the last lyric), and karaoke lyrics
     t0, end = st["title_window"]
@@ -459,12 +465,14 @@ def load_photo(path: Path, grade_name: str):
 
 
 def prepare(sb: dict, root: Path, total: float) -> int:
+    beat_fx, beat_power = beats.parse(sb.get("beat_fx")), beats.parse_power(sb.get("beat_power", 1))
     start = float(sb.get("start", 0))
     audio, sr = sf.read(root / sb["song"], dtype="float32")
     if audio.ndim > 1:
         audio = audio.mean(axis=1)
     n_frames = int(total * FPS)
-    bars, pulse = analyse(audio[int(start * sr):int((start + total) * sr)], sr, n_frames)
+    clip = audio[int(start * sr):int((start + total) * sr)]
+    bars, pulse = analyse(clip, sr, n_frames)
 
     lyrics = [([float(v) - start for v in ln["t"]], list(ln["text"])) for ln in sb.get("lyrics", [])]
     for times, parts in lyrics:
@@ -497,6 +505,7 @@ def prepare(sb: dict, root: Path, total: float) -> int:
     rng = np.random.default_rng(7)
     _ST.update(
         total=total, bars=bars, pulse=pulse, lyrics=shown, shots=shots, cuts=cuts,
+        beat_fx=beat_fx, beat_power=beat_power, beats=beats.find(clip, sr) if beat_fx else [],
         photos={f: v[:3] for f, v in photos.items()},
         bg=make_background(photos[shots[0]["photo"]][3], shots[0]["from"], mood["bg_dim"], mood["bg_tint"]),
         vignette=make_vignette(mood["vignette"]),

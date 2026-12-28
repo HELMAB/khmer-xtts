@@ -472,6 +472,11 @@ Safe areas: Facebook's profile bar covers the top ~250 px and the reply bar the 
      calm motion with no beat bounce, and slow dissolves between shots. Example: `videos/khmer_house_story.json`.
    Plan the shots for the mood as well: a sad song gets slow pans and lingering details (an empty path, an old
    tree, an old cart wheel), tied to the words. Tell the user which mood you picked and why.
+   **Beat effects (TikTok look), only when the user asks for them:** `"beat_fx": true` makes the picture hit on the
+   beat (`khmer_tts/beats.py`): a zoom punch on every beat, plus a shake and a burst of light on the first beat of
+   each bar. Or choose from `["zoom", "shake", "flash", "rgb"]` (`rgb` = red/blue glitch). `"beat_power"` sets how
+   hard (default 1, 0.5 gentle, up to 2). The lyrics stay still, and quiet parts stay calm. For lively songs;
+   leave it off for `sad`. Bars are counted in 4: if the big hits land on the wrong beat, use `["zoom"]`.
 6. **Storyboard** `videos/<stem>.json`: `style: "story"`, `output`, `song`, `start`, `seconds` (60),
    `title`, `artist`, `badge` (e.g. `វិស្សមកាលនៅស្រុកកំណើត`), `date`, `photo` (copy into `videos/images/<stem>/`),
    `mood`, `grade` (only to override the mood's: `warm`, `cool` or `none`), `lyrics`, and `shots`: the intro, then one per lyric line, each

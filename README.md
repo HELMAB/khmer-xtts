@@ -135,6 +135,8 @@ Make a 1-minute Facebook Story from photo.jpg with this song: https://www.youtub
 By hand: `python -m khmer_tts song URL --out videos/audio/<song>` (song, vocals, sung phrases), then
 `python -m khmer_tts song videos/audio/<song> --align lyrics.txt --from A --to B` (lyric timings), then
 write a `"style": "story"` storyboard (see `videos/hometown_story.json`) and run `python -m khmer_tts video` on it.
+Add `"beat_fx": true` for TikTok-style effects on the beat (zoom punch, shake, flash), or pick from
+`["zoom", "shake", "flash", "rgb"]`; `"beat_power"` sets how hard they hit (default 1).
 
 ## Voices
 
