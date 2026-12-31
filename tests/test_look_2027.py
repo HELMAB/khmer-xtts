@@ -7,6 +7,7 @@ import pytest
 
 from khmer_tts import cards, news2027, news_video, youtube_video
 from khmer_tts.cards import Fact, emphasis, parse_fact, plain
+from khmer_tts.video import line_timings
 
 
 def standing_out(text: str) -> list[str]:
@@ -196,6 +197,32 @@ def test_an_empty_caption_is_left_out_of_the_subtitle_file(tmp_path):
     text = (tmp_path / "a.srt").read_text(encoding="utf-8")
     assert text.startswith("1\n00:00:00,000 --> 00:00:01,600\nមុន\nbefore\n")
     assert "2\n00:00:09,000 --> 00:00:10,000\nក្រោយ\nafter\n" in text and "3\n" not in text
+
+
+# ---------------------------------------------------------------- a video without sound
+
+def test_a_silent_video_takes_its_times_from_the_storyboard(tmp_path):
+    sb = {"captions": ["មួយ", "ពីរ"], "spans": [[0, 2.5], [3, 5]]}
+    assert line_timings(sb, tmp_path) == ([(0, 2.5), (3, 5)], 5)
+    assert line_timings({**sb, "end": 6.5}, tmp_path)[1] == 6.5
+    with pytest.raises(SystemExit, match="1:1"):
+        line_timings({**sb, "spans": [[0, 2.5]]}, tmp_path)
+
+
+def test_a_silent_video_has_no_audio_track(tmp_path):
+    silent = youtube_video.encoder(tmp_path / "a.mp4", None)
+    assert "-an" in silent and "aac" not in silent and silent.count("-i") == 1
+    spoken = youtube_video.encoder(tmp_path / "a.mp4", tmp_path / "a.wav", 2)
+    assert "-an" not in spoken and "aac" in spoken and spoken[spoken.index("-ss") + 1] == "2.000"
+
+
+@pytest.mark.parametrize("sb, message", [
+    ({"music": {"synth": "ambient"}}, "narration"),
+    ({"narration": "n"}, "lockup"),
+])
+def test_sound_settings_that_cannot_work_are_refused(sb, message, tmp_path):
+    with pytest.raises(SystemExit, match=message):
+        youtube_video.prepare(sb, tmp_path)
 
 
 def test_a_scene_can_cut_or_fade_in_faster():

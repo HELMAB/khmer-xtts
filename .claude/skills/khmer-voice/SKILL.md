@@ -411,6 +411,21 @@ fills the screen, and something new appears every few seconds. Example builder: 
 - Check on stills: hook readable at t=0 (it is the feed's preview picture), no term split over two caption lines (add a
   space at a phrase break in the caption), nothing below y=1600.
 
+### A video without sound (captions + pictures only)
+
+Asked for with "video = no sound + caption (Khmer) + images (Google Gemini)", then "I need image as anime". Example:
+`videos/builders/thank_you_2026.py` (TikTok 9:16, 2027 look, 77 s, 10 pictures, 31 captions).
+- `"style": "youtube"` storyboard without `tts_text`, `narration` and `music`, with `"spans": [[start, end], ...]`, one per
+  caption. The MP4 has no audio track, so TikTok's own sound can be added. No visualizer; `lockup` may be left out.
+- **Words from a spoken TikTok with no text on screen:** `yt-dlp`, Demucs vocals, then `seanghay/whisper-medium-khmer`
+  (cached) phrase by phrase, cut at the pauses. Settle doubtful words by scoring candidate spellings with the same model
+  (log-likelihood of each text for that clip); ask only about the ones that stay close. Keep the speaker's timing.
+- **Anime prompts:** fix style and character in picture 1 ("modern Japanese anime film illustration, hand-painted
+  backgrounds, clean line art, soft cel shading"), all in one chat. Ask for "a completely different camera angle" when a
+  scene is like an earlier one, or Gemini reuses the composition. Never name a studio or artist.
+- Sharpen drawings with `RealESRGAN_x4plus_anime_6B.pth` (18 MB; ~6 s a picture on the Mac), saved 3456 px tall.
+- **One camera move per picture**, `"fade": 0.6`: two scenes in a row on the same picture show the face twice in the fade.
+
 ## D. Make a Facebook Story from a photo and a song (`"style": "story"`)
 
 A 1080×1920, 60 s music video for Facebook/Instagram Stories (renderer `khmer_tts/story_video.py`, example

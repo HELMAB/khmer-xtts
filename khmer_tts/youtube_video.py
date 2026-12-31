@@ -29,6 +29,11 @@ Storyboard ("style": "youtube"; example videos/dog_barking_youtube.json):
     tail       seconds after the narration (default 4)
     visualizer false hides the audio visualizer (default true; the Laravel course asked for none from lesson 6)
     disclosure a small label top-right for the whole video, e.g. "សំឡេង AI"
+    lockup     may be left out: no brand mark
+
+A video without sound (captions and pictures only): leave out "tts_text", "narration" and "music", and give
+    spans      [[start, end], ...] in seconds, one per caption ("end": where the last one stops, default its span's end)
+The MP4 then has no audio track at all, so an app's own sound can be put on it, and there is no visualizer.
 
 "look": "2027" (with "layout": "minimal", "panel": "full", "brand": "bottom") opens on a hook and marks the way through:
     captions   larger, at most two lines, starting at a fixed height; *marked* words in the accent colour (without marks,
@@ -603,6 +608,12 @@ def prepare(sb: dict, root: Path, seconds: float | None = None) -> tuple[Path, i
     if aspect in ("vertical", "feed") and sb.get("panel") != "full":
         raise SystemExit(f'"aspect": "{aspect}" needs "panel": "full"')
     # workers are forked after this, so they see it
+    silent = "narration" not in sb
+    if silent and sb.get("music"):
+        raise SystemExit('"music" needs a "narration" to go under; without one the video has no sound')
+    visualizer = sb.get("visualizer", True) and not silent
+    if visualizer and not sb.get("lockup"):
+        raise SystemExit('the visualizer is as wide as the brand mark: give a "lockup", or "visualizer": false')
     look = str(sb.get("look", "classic"))
     if look not in ("classic", "2027"):
         raise SystemExit(f'unknown "look": {look!r} (youtube has "classic" and "2027")')
@@ -663,8 +674,8 @@ def prepare(sb: dict, root: Path, seconds: float | None = None) -> tuple[Path, i
                                    "left" if i + 1 in on_card else "center"), i + 1 in on_card)
                     for i, (c, (s, e)) in enumerate(zip(sb["captions"], spans)) if c and on_card.get(i + 1, True)]
     _ST.update(scenes=scenes, backs={k: smoky(v) for k, v in images.items()}, mask=panel_mask(), scrim=scrim,
-               lockup=lockup(sb["lockup"], accent), captions=captions, burn=sb.get("burn_captions", True), layout=layout,
-               brand=sb.get("brand", "top"), pages=pages, visualizer=sb.get("visualizer", True),
+               lockup=lockup(sb["lockup"], accent) if sb.get("lockup") else Image.new("RGBA", (1, 1)), captions=captions, burn=sb.get("burn_captions", True), layout=layout,
+               brand=sb.get("brand", "top"), pages=pages, visualizer=visualizer,
                accent=accent, total=total, end_fade=sb.get("end_fade", 1.5),
                counters=counter_spans(sb["scenes"], starts) if modern else [],
                disclosure=cards.ai_label(sb["disclosure"]) if sb.get("disclosure") else None)
@@ -702,6 +713,16 @@ def drawn(pool, draw, first: int, last: int, ahead: int = 160):
         done.set()
 
 
+def encoder(out: Path, audio: Path | None, start: float = 0.0) -> list[str]:
+    """The ffmpeg command that takes the frames from its standard input; without `audio` the file has no audio track."""
+    sound = ["-ss", f"{start:.3f}", "-i", str(audio)] if audio else []
+    codec = ["-af", LOUDNORM, "-ar", "48000", "-c:a", "aac", "-b:a", "192k", "-shortest"] if audio else ["-an"]
+    return ["ffmpeg", "-y", "-loglevel", "error",
+            "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", *sound,
+            "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p", "-profile:v", "high",
+            *codec, "-movflags", "+faststart", str(out)]
+
+
 def render(storyboard_path: Path, out: Path | None = None, workers: int | None = None, seconds: float | None = None,
            narration: str | None = None, start: float = 0.0):
     """start/seconds: render only that window (seconds = END time on the full timeline), e.g. one highlight."""
@@ -709,22 +730,16 @@ def render(storyboard_path: Path, out: Path | None = None, workers: int | None =
     sb = load_storyboard(storyboard_path, narration)
     out = output_path(sb, root, out, partial=bool(seconds or start))
     total, spans, narration_end = prepare(sb, root, seconds)
-    audio = out.with_suffix(".audio.wav")
-    mix_audio(root / sb["narration"] / "article.wav", [], total, audio, music=sb.get("music"))  # no sound effects
-    mixed, sr = sf.read(str(audio), dtype="float32")
     n_frames = int(total * FPS)
-    _ST["levels"] = analyse(mixed if mixed.ndim == 1 else mixed.mean(1), sr, n_frames)
+    audio = out.with_suffix(".audio.wav") if "narration" in sb else None
+    if audio:
+        mix_audio(root / sb["narration"] / "article.wav", [], total, audio, music=sb.get("music"))  # no sound effects
+        mixed, sr = sf.read(str(audio), dtype="float32")
+        _ST["levels"] = analyse(mixed if mixed.ndim == 1 else mixed.mean(1), sr, n_frames)
     if not start:
         write_srt(sb, spans, narration_end, out.with_suffix(".srt"))
     first = int(start * FPS)
-    ff = subprocess.Popen(
-        ["ffmpeg", "-y", "-loglevel", "error",
-         "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-         "-ss", f"{first / FPS:.3f}", "-i", str(audio),
-         "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p", "-profile:v", "high",
-         "-af", LOUDNORM, "-ar", "48000", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(out)],
-        stdin=subprocess.PIPE,
-    )
+    ff = subprocess.Popen(encoder(out, audio, first / FPS), stdin=subprocess.PIPE)
     ctx = mp.get_context("fork")
     with ctx.Pool(workers or default_workers(1.2)) as pool:
         for i, frame in enumerate(drawn(pool, render_frame, first, n_frames), first):
@@ -734,7 +749,8 @@ def render(storyboard_path: Path, out: Path | None = None, workers: int | None =
     ff.stdin.close()
     if ff.wait() != 0:
         raise SystemExit("ffmpeg failed")
-    audio.unlink()
+    if audio:
+        audio.unlink()
     return out, total, 0
 
 

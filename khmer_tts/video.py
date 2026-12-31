@@ -253,6 +253,11 @@ class Scene:
 
 
 def line_timings(storyboard: dict, root: Path) -> tuple[list[tuple[float, float]], float]:
+    if "spans" in storyboard:  # a video without a voice: the storyboard says itself when each caption is up
+        spans = [tuple(s) for s in storyboard["spans"]]
+        if len(spans) != len(storyboard["captions"]):
+            raise SystemExit(f"{len(storyboard['captions'])} captions but {len(spans)} spans; they must match 1:1")
+        return spans, storyboard.get("end", spans[-1][1])
     lines = read_lines(root / storyboard["tts_text"])
     # an original recording (not TTS) carries its own forced-aligned times: {"spans": [[start, end], ...], "end": s}
     aligned = root / storyboard["narration"] / "timings.json"
