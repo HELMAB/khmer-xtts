@@ -241,3 +241,13 @@ def test_frames_are_not_drawn_far_ahead_of_the_encoder():
         time.sleep(0.3)                                  # a slow encoder: the workers wait for it
         assert len(drawn_so_far) <= 32
         assert list(frames) == list(range(6, 500))       # all of them, in order
+
+
+def test_translation_in_google_sans(monkeypatch):
+    """ "sub_font": "Google Sans" draws the second line in the project's own font, at "sub_size"."""
+    asked = []
+    draw = youtube_video.text_image
+    monkeypatch.setattr(youtube_video, "text_image", lambda *a, **k: asked.append((a[1], k["face"])) or draw(*a, **k))
+    youtube_video.caption_image("ម៉ែ", (255, 210, 70), "Mom", "Google Sans", large=True, sub_size=40)
+    youtube_video.caption_image("ម៉ែ", (255, 210, 70), "Mom", large=True)
+    assert asked == [(40, None), (34, youtube_video.SUB_FONT)]

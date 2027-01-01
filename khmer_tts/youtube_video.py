@@ -10,7 +10,8 @@ Storyboard ("style": "youtube"; example videos/dog_barking_youtube.json):
     images     {key: file}
     captions   one per TTS line (burned in unless "burn_captions": false; an .srt is always written)
     captions_sub  optional, one per caption: a smaller second line under it (e.g. the original Chinese lyric of a
-               translated song); "sub_font" = a font file for it (default Heiti SC, since Google Sans has no CJK)
+               translated song); "sub_font" = a font file for it (default Heiti SC, since Google Sans has no CJK), or
+               "Google Sans" for a translation in Khmer or English; "sub_size" = its size (default 34)
     layout     "points" (default: kicker, title, numbered points, bottom captions, full-width visualizer),
                "paragraph" (the narration as running pages in the left column, unread lines gray, small visualizer) or
                "minimal" (left side empty, slim visualizer under the brand mark, one-line caption at the bottom)
@@ -28,6 +29,7 @@ Storyboard ("style": "youtube"; example videos/dog_barking_youtube.json):
                     or  {"image": key, "card": true}                               (whole image as a card)}
     tail       seconds after the narration (default 4)
     visualizer false hides the audio visualizer (default true; the Laravel course asked for none from lesson 6)
+    scrim      how dark the fade behind the captions is with "panel": "full", 0 to 1 (default 1; 0.6 keeps a painting visible)
     disclosure a small label top-right for the whole video, e.g. "សំឡេង AI"
     lockup     may be left out: no brand mark
 
@@ -383,16 +385,18 @@ SUB_COLOR = (226, 220, 208)
 
 
 def caption_image(text: str, accent, sub: str | None = None, sub_font: str | None = None, large: bool = False,
-                  align: str = "center") -> Image.Image:
+                  align: str = "center", sub_size: int = 34) -> Image.Image:
     if large:  # "look": "2027"
         t = cards.caption(text, accent, CAP_W, CAPTION_2027, align)
     else:
         t = text_image(text, 46, "Bold", TEXT, max_w=CAP_W, highlight=accent, line_gap=1.4)
     if sub:  # second, smaller line under the caption (original-language lyric)
-        size = 34
-        while large and size > 28 and font_file(sub_font or SUB_FONT, size).getlength(sub) > CAP_W - 8:
+        size = sub_size
+        face = None if sub_font == "Google Sans" else sub_font or SUB_FONT
+        drawn_in = lambda px: font_file(face, px) if face else font(px, "Medium")  # noqa: E731
+        while large and size > 28 and drawn_in(size).getlength(sub) > CAP_W - 8:
             size -= 1  # a slightly smaller translation rather than a second line of it
-        u = text_image(sub, size, color=SUB_COLOR, max_w=CAP_W, line_gap=1.3, face=sub_font or SUB_FONT)
+        u = text_image(sub, size, "Medium", SUB_COLOR, max_w=CAP_W, line_gap=1.3, face=face)
         both = Image.new("RGBA", (max(t.width, u.width), t.height + u.height - 6), (0, 0, 0, 0))
         both.alpha_composite(t, ((both.width - t.width) // 2 if align == "center" else 0, 0))
         both.alpha_composite(u, ((both.width - u.width) // 2 if align == "center" else 0, t.height - 6))
@@ -647,7 +651,7 @@ def prepare(sb: dict, root: Path, seconds: float | None = None) -> tuple[Path, i
             scenes[-1].update(card_scene(s["card"], scenes[-1]["t0"], hook=k == 0))
     if sb.get("panel") == "full":  # no dark side: a taller, deeper fade carries the brand mark and the caption
         top, span = (1000, 520) if vertical else (700, 420) if aspect == "feed" else (560, 420)
-        ramp = np.clip((np.arange(H, dtype=np.float32) - top) / span, 0, 1) ** 1.2 * 235
+        ramp = np.clip((np.arange(H, dtype=np.float32) - top) / span, 0, 1) ** 1.2 * 235 * min(1.0, float(sb.get("scrim", 1)))
     else:
         ramp = np.clip((np.arange(H, dtype=np.float32) - (900 if layout == "paragraph" else 820)) / 260, 0, 1) ** 1.4 \
             * (120 if layout == "paragraph" else 215)
@@ -671,7 +675,7 @@ def prepare(sb: dict, root: Path, seconds: float | None = None) -> tuple[Path, i
                    for ln in range(first[k], first[k + 1])}
         captions = [(s, min(spans[i + 1][0] if i + 1 < len(spans) else narration_end, e + 1.5),
                      caption_image(c, cards.AMBER if modern else accent, subs[i], sb.get("sub_font"), modern,
-                                   "left" if i + 1 in on_card else "center"), i + 1 in on_card)
+                                   "left" if i + 1 in on_card else "center", int(sb.get("sub_size", 34))), i + 1 in on_card)
                     for i, (c, (s, e)) in enumerate(zip(sb["captions"], spans)) if c and on_card.get(i + 1, True)]
     _ST.update(scenes=scenes, backs={k: smoky(v) for k, v in images.items()}, mask=panel_mask(), scrim=scrim,
                lockup=lockup(sb["lockup"], accent) if sb.get("lockup") else Image.new("RGBA", (1, 1)), captions=captions, burn=sb.get("burn_captions", True), layout=layout,
